@@ -36,6 +36,7 @@ import com.apoorvdarshan.calorietracker.services.QuickActionShortcutManager
 import com.apoorvdarshan.calorietracker.services.ReviewPrompter
 import com.apoorvdarshan.calorietracker.services.update.AndroidUpdateChecker
 import com.apoorvdarshan.calorietracker.services.voice.VoiceEntryPoints
+import com.apoorvdarshan.calorietracker.ui.components.FudCastLaunchOverlay
 import com.apoorvdarshan.calorietracker.ui.components.LocalEnergyUnit
 import com.apoorvdarshan.calorietracker.ui.components.MascotCafeIntro
 import com.apoorvdarshan.calorietracker.ui.components.PostUpdatePromptRules
@@ -379,6 +380,11 @@ open class MainActivity : AppCompatActivity() {
                                 },
                                 onDismiss = { pendingSharedMeals = emptyList() }
                             )
+                        }
+
+                        var showLaunchIntro by remember { mutableStateOf(true) }
+                        if (showLaunchIntro) {
+                            FudCastLaunchOverlay(onFinished = { showLaunchIntro = false })
                         }
                     }
                 }
