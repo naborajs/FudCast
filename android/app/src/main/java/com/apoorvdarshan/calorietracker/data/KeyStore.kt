@@ -33,6 +33,29 @@ class KeyStore(context: Context) {
         if (key.isNullOrEmpty()) delete(storageKey) else save(storageKey, key)
     }
 
+    /** Optional backup Gemini keys (encrypted) tried automatically if the primary key hits 429/auth errors. */
+    fun geminiBackupApiKeys(): List<String> =
+        load(GEMINI_BACKUP_KEYS)
+            ?.lines()
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.distinct()
+            .orEmpty()
+
+    fun setGeminiBackupApiKeys(keys: List<String>) {
+        val clean = keys.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (clean.isEmpty()) delete(GEMINI_BACKUP_KEYS) else save(GEMINI_BACKUP_KEYS, clean.joinToString("\n"))
+    }
+
+    /** Primary Gemini key followed by any configured backup Gemini keys (deduplicated). */
+    fun allGeminiApiKeys(primaryOverride: String? = null): List<String> {
+        val primary = primaryOverride?.trim()?.takeIf { it.isNotEmpty() } ?: apiKey(AIProvider.GEMINI)?.trim()?.takeIf { it.isNotEmpty() }
+        return buildList {
+            if (primary != null) add(primary)
+            geminiBackupApiKeys().forEach { if (it !in this) add(it) }
+        }
+    }
+
     fun liveApiKey(provider: LiveProvider): String? =
         if (provider == LiveProvider.QWEN) load(QWEN_LIVE_KEY) else provider.aiProvider?.let(::apiKey)
 
@@ -91,6 +114,7 @@ class KeyStore(context: Context) {
         private const val TAG = "FudAIKeyStore"
         private const val FILE_NAME = "fudai_keychain"
         private const val AI_PREFIX = "apikey_"
+        private const val GEMINI_BACKUP_KEYS = "apikey_gemini_backups_v1"
         private const val STT_PREFIX = "speechApiKey_"
         private const val QWEN_LIVE_KEY = "qwen_live_api_key"
         private const val USDA_FDC_API_KEY = "usdaFoodDataCentralApiKey"
