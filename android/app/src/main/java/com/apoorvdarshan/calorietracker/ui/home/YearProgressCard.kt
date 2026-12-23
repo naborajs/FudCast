@@ -1,7 +1,9 @@
 package com.apoorvdarshan.calorietracker.ui.home
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,24 +18,48 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apoorvdarshan.calorietracker.models.BodyFatEntry
+import com.apoorvdarshan.calorietracker.models.FoodEntry
+import com.apoorvdarshan.calorietracker.models.WeightEntry
+import com.apoorvdarshan.calorietracker.models.WorkoutSession
 import com.apoorvdarshan.calorietracker.ui.theme.AppColors
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.time.temporal.WeekFields
 import java.util.Locale
+import kotlin.math.roundToInt
 
 enum class YearCellKind {
     PADDING,
@@ -92,8 +118,7 @@ object YearProgressCalculator {
             cursor = cursor.plusDays(1)
         }
 
-        // Build Sunday-top / Saturday-bottom columns like GitHub's contribution graph.
-        val leadingEmpty = jan1.dayOfWeek.value % 7 // Sunday=0, Monday=1, ..., Saturday=6
+        val leadingEmpty = jan1.dayOfWeek.value % 7
         val flat = mutableListOf<YearCell>()
         repeat(leadingEmpty) { flat.add(YearCell(null, YearCellKind.PADDING)) }
 
@@ -113,7 +138,6 @@ object YearProgressCalculator {
             flat.add(YearCell(null, YearCellKind.PADDING))
         }
 
-        val weeks = flat.chunked(7)
         return YearProgressSnapshot(
             year = year,
             dayOfYear = dayOfYear,
@@ -125,24 +149,33 @@ object YearProgressCalculator {
             loggedThisYear = loggedThisYear,
             missedSinceStart = missedSinceStart,
             totalLoggedAllTime = validLogged.size,
-            weeks = weeks
+            weeks = flat.chunked(7)
         )
     }
 }
 
 /**
- * Frosted monochrome glass card showing the year progress bar and a GitHub-style
- * contribution grid of every day in the current year.
+ * Interactive frosted monochrome glass card showing the annual progress bar and
+ * GitHub-style heatmap. Tapping opens a detailed summary sheet with calories eaten,
+ * protein eaten, workouts burned, weight/body-fat changes, and a weekly feel check-in.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeYearProgressCard(
     loggedDates: Set<LocalDate>,
+    allEntries: List<FoodEntry> = emptyList(),
+    workoutSessions: List<WorkoutSession> = emptyList(),
+    weights: List<WeightEntry> = emptyList(),
+    bodyFats: List<BodyFatEntry> = emptyList(),
+    weightMetric: Boolean = true,
     modifier: Modifier = Modifier,
     today: LocalDate = remember { LocalDate.now() }
 ) {
     val snapshot = remember(loggedDates, today) {
         YearProgressCalculator.compute(loggedDates, today)
     }
+    var showDetailSheet by remember { mutableStateOf(false) }
+
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val cardShape = RoundedCornerShape(20.dp)
     val cardBg = if (isDark) Color(0xFF0E0E10).copy(alpha = 0.88f) else Color(0xFFF3F6F2).copy(alpha = 0.92f)
@@ -159,7 +192,6 @@ fun HomeYearProgressCard(
 
     val scrollState = rememberScrollState()
     LaunchedEffect(snapshot.weeks.size) {
-        // Auto-focus toward the current week on first display.
         if (scrollState.maxValue > 0) {
             val frac = (snapshot.dayOfYear.toFloat() / snapshot.totalDays.toFloat()).coerceIn(0f, 1f)
             scrollState.scrollTo((scrollState.maxValue * frac).toInt())
@@ -172,9 +204,9 @@ fun HomeYearProgressCard(
             .clip(cardShape)
             .background(cardBg)
             .border(1.dp, borderColor, cardShape)
+            .clickable(role = Role.Button) { showDetailSheet = true }
             .padding(16.dp)
     ) {
-        // Header: Year + Days Left + % elapsed
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -189,7 +221,7 @@ fun HomeYearProgressCard(
                     style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
                 )
                 Text(
-                    text = "Day ${snapshot.dayOfYear} of ${snapshot.totalDays} · make every day count",
+                    text = "Day ${snapshot.dayOfYear} of ${snapshot.totalDays} · tap for full stats",
                     fontSize = 12.sp,
                     color = muted,
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
@@ -206,7 +238,6 @@ fun HomeYearProgressCard(
 
         Spacer(Modifier.height(10.dp))
 
-        // Sleek full-width annual progress bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -219,17 +250,12 @@ fun HomeYearProgressCard(
                     .fillMaxWidth(snapshot.yearPercent.coerceAtLeast(0.01f))
                     .height(6.dp)
                     .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(ink, AppColors.AccentOrange)
-                        )
-                    )
+                    .background(Brush.horizontalGradient(colors = listOf(ink, AppColors.AccentOrange)))
             )
         }
 
         Spacer(Modifier.height(14.dp))
 
-        // GitHub-style 53-week x 7-day heatmap grid
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -268,7 +294,6 @@ fun HomeYearProgressCard(
 
         Spacer(Modifier.height(12.dp))
 
-        // Footer stats
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -278,6 +303,187 @@ fun HomeYearProgressCard(
             MiniLegendStat(dot = missedColor, label = "${snapshot.missedSinceStart} missed", ink = muted)
             MiniLegendStat(dot = todayPendingColor, label = "${snapshot.daysLeft} left", ink = ink)
         }
+    }
+
+    if (showDetailSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showDetailSheet = false },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.background
+        ) {
+            YearStatsDetailContent(
+                snapshot = snapshot,
+                allEntries = allEntries,
+                workoutSessions = workoutSessions,
+                weights = weights,
+                bodyFats = bodyFats,
+                weightMetric = weightMetric,
+                today = today,
+                onClose = { showDetailSheet = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun YearStatsDetailContent(
+    snapshot: YearProgressSnapshot,
+    allEntries: List<FoodEntry>,
+    workoutSessions: List<WorkoutSession>,
+    weights: List<WeightEntry>,
+    bodyFats: List<BodyFatEntry>,
+    weightMetric: Boolean,
+    today: LocalDate,
+    onClose: () -> Unit
+) {
+    val context = LocalContext.current
+    val zone = remember { ZoneId.systemDefault() }
+    val yearEntries = remember(allEntries, snapshot.year) {
+        allEntries.filter { it.timestamp.atZone(zone).toLocalDate().year == snapshot.year }
+    }
+    val totalCalories = remember(yearEntries) { yearEntries.sumOf { it.calories } }
+    val totalProtein = remember(yearEntries) { yearEntries.sumOf { it.protein }.roundToInt() }
+    val totalWorkoutDays = remember(workoutSessions) {
+        workoutSessions.map { it.diaryDateKey }.distinct().size
+    }
+    val totalBurned = remember(workoutSessions) {
+        workoutSessions.sumOf { it.caloriesBurned ?: 0 }
+    }
+    val sortedWeights = remember(weights) { weights.sortedBy { it.date } }
+    val weightDeltaText = remember(sortedWeights, weightMetric) {
+        if (sortedWeights.size < 2) "Log 2+ weigh-ins"
+        else {
+            val diffKg = sortedWeights.last().weightKg - sortedWeights.first().weightKg
+            val shown = if (weightMetric) diffKg else diffKg * 2.20462
+            val unit = if (weightMetric) "kg" else "lbs"
+            val sign = if (shown > 0) "+" else ""
+            String.format(Locale.US, "%s%.1f %s", sign, shown, unit)
+        }
+    }
+    val sortedBf = remember(bodyFats) { bodyFats.sortedBy { it.date } }
+    val bfDeltaText = remember(sortedBf) {
+        if (sortedBf.size < 2) "Log 2+ checks"
+        else {
+            val diffPct = (sortedBf.last().bodyFatFraction - sortedBf.first().bodyFatFraction) * 100.0
+            val sign = if (diffPct > 0) "+" else ""
+            String.format(Locale.US, "%s%.1f%%", sign, diffPct)
+        }
+    }
+
+    // Weekly reflection stored 100% locally per ISO week.
+    val weekKey = remember(today) {
+        val wf = WeekFields.ISO
+        "${today.get(wf.weekBasedYear())}-W${today.get(wf.weekOfWeekBasedYear())}"
+    }
+    val prefs = remember(context) {
+        context.getSharedPreferences("fudcast_weekly_checkin", Context.MODE_PRIVATE)
+    }
+    var reflection by remember(weekKey) {
+        mutableStateOf(prefs.getString(weekKey, "").orEmpty())
+    }
+    var savedBanner by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("${snapshot.year} Summary", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "${snapshot.daysSinceStart} days tracked since ${snapshot.startDate} · ${snapshot.daysLeft} left",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                )
+            }
+            IconButton(onClick = onClose) {
+                Icon(Icons.Outlined.Close, contentDescription = "Close")
+            }
+        }
+
+        StatsRow("Days logged (${snapshot.year})", "${snapshot.loggedThisYear} days", AppColors.AccentBlue)
+        StatsRow("Missed since start", "${snapshot.missedSinceStart} days", MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
+        StatsRow("Total calories logged", "%,d kcal".format(totalCalories), AppColors.AccentOrange)
+        StatsRow("Total protein logged", "%,d g".format(totalProtein), AppColors.AccentBlue)
+        StatsRow("Workout days recorded", "$totalWorkoutDays days", MaterialTheme.colorScheme.onBackground)
+        StatsRow("Workout calories burned", "%,d kcal".format(totalBurned), AppColors.AccentOrange)
+        StatsRow("Weight change (logged)", weightDeltaText, MaterialTheme.colorScheme.onBackground)
+        StatsRow("Body fat change (logged)", bfDeltaText, MaterialTheme.colorScheme.onBackground)
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
+
+        Text("Weekly Check-In ($weekKey)", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            "What change do you feel this week? (Energy, strength, clothes fit, mood — saved locally only.)",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+        )
+        OutlinedTextField(
+            value = reflection,
+            onValueChange = {
+                reflection = it
+                savedBanner = false
+            },
+            minLines = 3,
+            maxLines = 5,
+            placeholder = { Text("e.g. Sleeping better, pull-ups feel easier, staying consistent with protein…") },
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = AppColors.AccentBlue,
+                cursorColor = AppColors.AccentBlue
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (savedBanner) "Saved privately on device" else "",
+                fontSize = 12.sp,
+                color = AppColors.AccentBlue,
+                fontWeight = FontWeight.Medium
+            )
+            TextButton(onClick = {
+                prefs.edit().putString(weekKey, reflection.trim()).apply()
+                savedBanner = true
+            }) {
+                Text("Save check-in", color = AppColors.AccentBlue, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatsRow(label: String, value: String, valueColor: Color) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.04f))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f))
+        Text(
+            value,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+        )
     }
 }
 
