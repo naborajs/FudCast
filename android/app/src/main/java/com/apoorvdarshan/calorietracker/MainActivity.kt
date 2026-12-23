@@ -185,6 +185,14 @@ open class MainActivity : AppCompatActivity() {
             container.syncHealthConnectReads()
             // After that sync, so a workout it brought in counts.
             container.sendChallengeScoreInBackground()
+            // Anonymous daily active heartbeat (no PII; silently no-ops when unconfigured or offline).
+            launch {
+                runCatching {
+                    container.telemetry.sendDailyHeartbeatIfDue(
+                        AndroidUpdateChecker.currentVersion(this@MainActivity)
+                    )
+                }
+            }
         }
     }
 
