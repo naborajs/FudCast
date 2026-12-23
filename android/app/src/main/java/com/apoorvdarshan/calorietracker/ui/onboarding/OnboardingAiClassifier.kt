@@ -212,11 +212,14 @@ object OnboardingAiClassifier {
 
     fun classifyGoalLocally(description: String): GoalClassification {
         val text = description.lowercase()
-        val wantsLose = containsAny(text, "lose", "cut", "fat loss", "belly", "lean", "slim", "drop", "shed", "deficit", "reduce weight", "tone down", "shred")
-        val wantsGain = containsAny(text, "gain", "bulk", "build muscle", "bigger", "mass", "surplus", "put on", "heavier", "underweight")
+        val wantsLose = containsAny(text, "lose", "cut", "fat loss", "belly", "slim", "drop", "shed", "deficit", "reduce weight", "shred", "overweight")
+        val wantsPreserveMuscle = containsAny(text, "keeping muscle", "keep muscle", "preserve muscle", "maintain muscle", "protect muscle")
+        val wantsMuscle = !wantsPreserveMuscle && containsAny(text, "muscle", "muscl", "busel", "bussle", "strength", "hypertrophy", "abs", "pack", "fit", "toned", "tone")
+        val wantsGain = containsAny(text, "gain", "bulk", "build muscle", "get muscle", "bigger", "mass", "surplus", "put on", "heavier", "underweight") ||
+            (wantsMuscle && !wantsLose)
         val wantsMaintain = containsAny(text, "maintain", "stay", "keep weight", "recomp", "balance", "same weight", "healthy habit")
 
-        val wantsSlow = containsAny(text, "slow", "gentle", "steady", "keep muscle", "sustainable", "easy", "gradual")
+        val wantsSlow = containsAny(text, "slow", "gentle", "steady", "keep muscle", "sustainable", "easy", "gradual", "lean")
         val wantsFast = containsAny(text, "fast", "quick", "aggressive", "asap", "rapid", "urgent")
         val pace = when {
             wantsSlow -> 0.25
@@ -225,6 +228,12 @@ object OnboardingAiClassifier {
         }
 
         return when {
+            wantsLose && wantsMuscle -> GoalClassification(
+                goal = WeightGoal.MAINTAIN,
+                weeklyChangeKg = 0.25,
+                explanation = "Body recomposition focus: steady calories with high protein to lose fat and build muscle. (matched locally)",
+                fromAi = false
+            )
             wantsLose && !wantsGain -> GoalClassification(
                 goal = WeightGoal.LOSE,
                 weeklyChangeKg = pace,
@@ -233,8 +242,8 @@ object OnboardingAiClassifier {
             )
             wantsGain && !wantsLose -> GoalClassification(
                 goal = WeightGoal.GAIN,
-                weeklyChangeKg = pace,
-                explanation = "Focus on weight/muscle gain at a ${paceLabel(pace)} pace. (matched locally)",
+                weeklyChangeKg = if (wantsMuscle && !wantsFast) 0.25 else pace,
+                explanation = "Focus on lean muscle & strength gain at a ${paceLabel(if (wantsMuscle && !wantsFast) 0.25 else pace)} pace. (matched locally)",
                 fromAi = false
             )
             wantsMaintain || (wantsLose && wantsGain) -> GoalClassification(
