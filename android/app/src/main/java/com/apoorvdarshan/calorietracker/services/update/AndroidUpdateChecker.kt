@@ -100,7 +100,8 @@ object AndroidUpdateChecker {
                     return@withContext AndroidUpdateState.Failed(current)
                 }
                 val body = response.body.string()
-                parseGitHubRelease(body, current)
+                val preferredAbi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+                parseGitHubRelease(body, current, preferredAbi)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -110,7 +111,11 @@ object AndroidUpdateChecker {
     }
 
     /** Pure JVM parser for testing without network. */
-    internal fun parseGitHubRelease(jsonText: String, currentVersion: String): AndroidUpdateState {
+    internal fun parseGitHubRelease(
+        jsonText: String,
+        currentVersion: String,
+        preferredAbi: String = "arm64-v8a"
+    ): AndroidUpdateState {
         return try {
             val obj = JSONObject(jsonText)
             val rawTag = obj.optString("tag_name").trim()
@@ -122,7 +127,7 @@ object AndroidUpdateChecker {
             val htmlUrl = obj.optString("html_url").takeIf { it.startsWith("https://") }
                 ?: GITHUB_RELEASES_PAGE_URL
             val notes = obj.optString("body").trim().take(500).takeIf { it.isNotEmpty() }
-            var apkUrl: String? = null
+            val candidates = mutableListOf<Pair<String, String>>()
             val assets = obj.optJSONArray("assets")
             if (assets != null) {
                 for (i in 0 until assets.length()) {
@@ -130,11 +135,11 @@ object AndroidUpdateChecker {
                     val name = asset.optString("name").lowercase()
                     val url = asset.optString("browser_download_url")
                     if (name.endsWith(".apk") && url.startsWith("https://")) {
-                        apkUrl = url
-                        break
+                        candidates += name to url
                     }
                 }
             }
+            val apkUrl = pickBestApkAsset(candidates, preferredAbi)
             AndroidUpdateState.Available(
                 current = currentVersion,
                 latest = cleanLatest,
@@ -144,6 +149,17 @@ object AndroidUpdateChecker {
         } catch (_: Exception) {
             AndroidUpdateState.Failed(currentVersion)
         }
+    }
+
+    /** Picks the matching ABI APK asset when multiple split APKs exist (defaults to arm64-v8a). */
+    internal fun pickBestApkAsset(candidates: List<Pair<String, String>>, preferredAbi: String): String? {
+        if (candidates.isEmpty()) return null
+        val targetAbi = preferredAbi.trim().lowercase()
+        if (targetAbi.isNotEmpty()) {
+            candidates.firstOrNull { (name, _) -> name.contains(targetAbi) }?.let { return it.second }
+        }
+        candidates.firstOrNull { (name, _) -> name.contains("arm64") }?.let { return it.second }
+        return candidates.first().second
     }
 
     /** Returns true when semantic version [latest] is strictly newer than [current]. */
