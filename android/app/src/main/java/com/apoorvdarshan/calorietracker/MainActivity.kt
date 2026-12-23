@@ -42,6 +42,7 @@ import com.apoorvdarshan.calorietracker.ui.components.MascotCafeIntro
 import com.apoorvdarshan.calorietracker.ui.components.PostUpdatePromptRules
 import com.apoorvdarshan.calorietracker.ui.home.ImportSharedMealSheet
 import com.apoorvdarshan.calorietracker.ui.navigation.FudAINavHost
+import com.apoorvdarshan.calorietracker.ui.theme.AppAppearance
 import com.apoorvdarshan.calorietracker.ui.theme.AppThemeColor
 import com.apoorvdarshan.calorietracker.ui.theme.FudAITheme
 import com.google.android.play.core.ktx.launchReview
@@ -316,12 +317,9 @@ open class MainActivity : AppCompatActivity() {
             val themeColorKey by container.prefs.appThemeColor.collectAsState(initial = startup.themeColorKey)
             val themeColor = AppThemeColor.fromKey(themeColorKey)
             val energyUnit by container.prefs.energyUnit.collectAsState(initial = startup.energyUnit)
+            val appearanceMode = AppAppearance.fromKey(appearance)
             val systemDark = isSystemInDarkTheme()
-            val darkTheme = when (appearance) {
-                "light" -> false
-                "dark", "darkGray" -> true
-                else -> systemDark
-            }
+            val darkTheme = appearanceMode.isDark(systemDark)
             SideEffect {
                 // Edge-to-edge defaults follow the device, but the app can
                 // select an independent background behind the system bars.
@@ -330,7 +328,7 @@ open class MainActivity : AppCompatActivity() {
                     isAppearanceLightNavigationBars = !darkTheme
                 }
             }
-            FudAITheme(darkTheme = darkTheme, themeColor = themeColor, grayDarkTheme = appearance == "darkGray") {
+            FudAITheme(darkTheme = darkTheme, themeColor = themeColor, appearance = appearanceMode) {
                 var seenIntro by remember { mutableStateOf(startSeenIntro) }
                 if (!seenIntro && intent.action == Intent.ACTION_MAIN && pendingVoiceLaunch == null &&
                     pendingQuickAction == null && pendingSharedMeals.isEmpty()
