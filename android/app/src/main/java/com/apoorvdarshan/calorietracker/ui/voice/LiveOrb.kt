@@ -112,7 +112,7 @@ internal fun FallbackLiveOrb(frame: LiveOrbFrame, tint: Color, modifier: Modifie
     }
 }
 
-private const val IDLE_FRAME_MS = 16L
+private const val IDLE_FRAME_MS = 33L
 
 /** Phases and eased moods for one frame. The shader only sees phases, never speeds. */
 data class LiveOrbFrame(
