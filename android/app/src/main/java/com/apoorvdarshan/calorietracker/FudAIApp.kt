@@ -77,6 +77,7 @@ import com.apoorvdarshan.calorietracker.models.BodyFatEntry
 import com.apoorvdarshan.calorietracker.models.Gender
 import com.apoorvdarshan.calorietracker.services.scale.ScaleSettings
 import com.apoorvdarshan.calorietracker.services.speech.SpeechService
+import com.apoorvdarshan.calorietracker.services.telemetry.AppTelemetryService
 import com.apoorvdarshan.calorietracker.services.voice.VoiceAssistantController
 import com.apoorvdarshan.calorietracker.services.voice.createVoicePreviewController
 import com.apoorvdarshan.calorietracker.services.voice.shownAppLanguage
@@ -630,6 +631,15 @@ class AppContainer(app: FudAIApp) {
     }
 
     val widgetSnapshotWriter = WidgetSnapshotWriter(app, prefs, foodRepository, profileRepository)
+
+    /** Anonymous daily heartbeat & broadcast-notice client (isolated `fudcast` schema on VPS Supabase). */
+    val telemetry by lazy {
+        AppTelemetryService(
+            context = appContext,
+            baseUrl = BuildConfig.FUDCAST_TELEMETRY_URL,
+            anonKey = BuildConfig.FUDCAST_TELEMETRY_ANON_KEY
+        )
+    }
 
     /** Shared navigation state: what each screen shows, and requests from the voice assistant. */
     val navigator = AppNavigator()
