@@ -213,7 +213,7 @@ sealed interface SettingValue {
         override val display: String get() = color.key
     }
 
-    /** `system`, `light`, `dark`, `darkGray`, `nature` or `natureDark` (the stored appearance values). */
+    /** `system`, `light`, `dark`, `darkGray`, `nature`, `natureDark`, `signal` or `signalDark` (the stored appearance values). */
     data class Appearance(val mode: String) : SettingValue {
         override val display: String get() = mode
     }
@@ -263,7 +263,9 @@ object VoiceSettingValues {
                 "dark gray", "darkgray", "dark_gray", "dark-gray" -> SettingValue.Appearance("darkGray")
                 "nature", "nature light", "naturelight", "nature_light", "nature-light" -> SettingValue.Appearance("nature")
                 "nature dark", "naturedark", "nature_dark", "nature-dark" -> SettingValue.Appearance("natureDark")
-                else -> fail(ToolError.INVALID_ARGUMENTS, "appearance must be system, light, dark, dark gray, nature or nature dark.")
+                "signal", "signal light", "signallight", "signal_light", "signal-light" -> SettingValue.Appearance("signal")
+                "signal dark", "signaldark", "signal_dark", "signal-dark" -> SettingValue.Appearance("signalDark")
+                else -> fail(ToolError.INVALID_ARGUMENTS, "appearance must be system, light, dark, dark gray, nature, nature dark, signal or signal dark.")
             }
             VoiceSettingKey.UNITS -> when (value.lowercase(Locale.ROOT)) {
                 "metric" -> SettingValue.Units(metric = true)
