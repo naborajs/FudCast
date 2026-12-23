@@ -44,4 +44,26 @@ class BmiAdvisorTest {
         assertEquals(WeightGoal.GAIN, goal.goal)
         assertEquals(0.25, goal.weeklyChangeKg, 0.001)
     }
+
+    @Test
+    fun `katch-mcardle and mifflin-st jeor formulas match clinical equations`() {
+        val maleNoBf = com.apoorvdarshan.calorietracker.models.UserProfile(
+            gender = com.apoorvdarshan.calorietracker.models.Gender.MALE,
+            birthday = java.time.LocalDate.now().minusYears(25).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant(),
+            heightCm = 180.0,
+            weightKg = 80.0,
+            bodyFatPercentage = null
+        )
+        // Mifflin-St Jeor (male): 10*80 + 6.25*180 - 5*25 + 5 = 800 + 1125 - 125 + 5 = 1805
+        assertEquals(1805.0, maleNoBf.bmr, 0.01)
+
+        val femaleNoBf = maleNoBf.copy(gender = com.apoorvdarshan.calorietracker.models.Gender.FEMALE)
+        // Mifflin-St Jeor (female): 800 + 1125 - 125 - 161 = 1639
+        assertEquals(1639.0, femaleNoBf.bmr, 0.01)
+
+        val withBf = maleNoBf.copy(bodyFatPercentage = 0.15)
+        // Katch-McArdle: 370 + 21.6 * (80 * 0.85) = 370 + 21.6 * 68 = 1838.8
+        assertEquals(1838.8, withBf.bmr, 0.01)
+        assertEquals(1838.8 * com.apoorvdarshan.calorietracker.models.ActivityLevel.MODERATE.multiplier, withBf.tdee, 0.01)
+    }
 }
