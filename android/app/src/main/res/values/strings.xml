@@ -929,6 +929,8 @@
     <string name="settings_appearance_dark_gray">Dark gray</string>
     <string name="settings_appearance_nature">Nature</string>
     <string name="settings_appearance_nature_dark">Nature dark</string>
+    <string name="settings_appearance_signal">Signal</string>
+    <string name="settings_appearance_signal_dark">Signal dark</string>
     <string name="settings_app_language">Language</string>
     <string name="settings_app_language_system">System default</string>
     <string name="sheet_app_language">Language</string>
