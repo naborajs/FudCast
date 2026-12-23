@@ -94,14 +94,16 @@ internal fun BuildingPlanStep(ready: Boolean, onComplete: () -> Unit) {
     val complete by rememberUpdatedState(onComplete)
     LaunchedEffect(Unit) {
         while (finished < items.size - 1) {
-            delay(600)
+            delay(450)
             finished++
         }
-        snapshotFlow { isReady }.first { it }
-        delay(600)
+        // Never trap the user at 80%: wait at most 11 seconds for the plan before advancing.
+        kotlinx.coroutines.withTimeoutOrNull(11_000L) {
+            snapshotFlow { isReady }.first { it }
+        }
         finished = items.size
-        delay(600)
-        complete()
+        delay(350)
+        if (isReady) complete()
     }
 
     OnboardingPage(
@@ -239,6 +241,16 @@ internal fun PlanReadyStep(
         }
 
         BreakdownCard(state)
+        state.planSourceLabel?.let { source ->
+            Text(
+                source,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (source.startsWith("Tuned with ") || source.startsWith("Starting targets ready")) AppColors.AccentBlue else secondaryColor(),
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
         if (plan.calories < OnboardingRules.LOWEST_ADVISED_CALORIES) {
             OnboardingNotice(
                 title = stringResource(R.string.onboarding_plan_doctor_title),
