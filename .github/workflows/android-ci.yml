@@ -60,7 +60,9 @@ jobs:
             --tests "com.apoorvdarshan.calorietracker.ui.home.YearProgressCalculatorTest" \
             --tests "com.apoorvdarshan.calorietracker.data.LocalFoodDatabaseTest" \
             --tests "com.apoorvdarshan.calorietracker.models.NutritionGoalParityTest" \
-            --tests "com.apoorvdarshan.calorietracker.models.UserProfileGoalFormulaTest"
+            --tests "com.apoorvdarshan.calorietracker.models.UserProfileGoalFormulaTest" \
+            --tests "com.apoorvdarshan.calorietracker.ui.theme.AppAppearanceTest" \
+            --tests "com.apoorvdarshan.calorietracker.services.voice.VoiceArgumentsTest"
 
       - name: Assemble debug APK
         working-directory: android
