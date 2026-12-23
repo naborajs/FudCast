@@ -549,7 +549,7 @@ private val PROVIDER_LOGOS = listOf(
 private fun PlusOfferPage(onTryFree: () -> Unit, onPlans: () -> Unit) {
     PageColumn {
         Image(
-            painterResource(R.drawable.ic_logo),
+            painterResource(R.drawable.ic_fudcast_logo),
             contentDescription = null,
             modifier = Modifier.size(72.dp)
         )
@@ -718,7 +718,7 @@ private fun DeveloperPage() {
 
     PageColumn {
         Image(
-            painterResource(R.drawable.ic_logo),
+            painterResource(R.drawable.ic_fudcast_logo),
             contentDescription = null,
             modifier = Modifier
                 .size(64.dp)
