@@ -141,7 +141,7 @@ fun FoodResultSheet(
         skipPartiallyExpanded = true,
         confirmValueChange = { true }
     )
-    var name by rememberSaveable { mutableStateOf(analysis.name) }
+    var name by rememberSaveable(analysis) { mutableStateOf(analysis.name) }
     var servingSizeIsKnown by rememberSaveable(analysis) { mutableStateOf(analysis.servingSizeIsKnown) }
     var servingUnitOptions by rememberSaveable(analysis.servingUnitOptions, analysis.servingSizeGrams, analysis.servingSizeIsKnown, stateSaver = foodDraftSaver<List<ServingUnitOption>>()) {
         mutableStateOf(
@@ -460,16 +460,6 @@ fun FoodResultSheet(
         aiAllergens = analysis.aiAllergens
     )
     var whatIfEntry by rememberSaveable(stateSaver = foodDraftSaver<FoodEntry?>()) { mutableStateOf<FoodEntry?>(null) }
-    BackHandler {
-        when {
-            previewPhotoIndex != null -> previewPhotoIndex = null
-            ingredientEditor != null -> ingredientEditor = null
-            whatIfEntry != null -> whatIfEntry = null
-            showDatePicker -> showDatePicker = false
-            showTimePicker -> showTimePicker = false
-            !isSubmitting -> onDismiss()
-        }
-    }
 
     ModalBottomSheet(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
@@ -478,6 +468,17 @@ fun FoodResultSheet(
         containerColor = MaterialTheme.colorScheme.background,
         dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
     ) {
+        // Inside ModalBottomSheet so the modal window's OnBackPressedDispatcher routes Back here first.
+        BackHandler {
+            when {
+                previewPhotoIndex != null -> previewPhotoIndex = null
+                ingredientEditor != null -> ingredientEditor = null
+                whatIfEntry != null -> whatIfEntry = null
+                showDatePicker -> showDatePicker = false
+                showTimePicker -> showTimePicker = false
+                !isSubmitting -> onDismiss()
+            }
+        }
         SheetReviewToolbar(
             title = stringResource(R.string.sheet_review_food),
             primaryLabel = stringResource(R.string.action_log),
