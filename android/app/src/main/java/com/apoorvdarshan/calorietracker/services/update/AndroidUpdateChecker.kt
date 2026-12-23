@@ -24,6 +24,7 @@ sealed class AndroidUpdateState {
         val latest: String,
         val latestBuild: Int? = null,
         val downloadUrl: String? = null,
+        val releasePageUrl: String = AndroidUpdateChecker.GITHUB_RELEASES_PAGE_URL,
         val releaseNotes: String? = null
     ) : AndroidUpdateState()
     data class Failed(val current: String) : AndroidUpdateState()
@@ -144,6 +145,7 @@ object AndroidUpdateChecker {
                 current = currentVersion,
                 latest = cleanLatest,
                 downloadUrl = apkUrl ?: htmlUrl,
+                releasePageUrl = htmlUrl,
                 releaseNotes = notes
             )
         } catch (_: Exception) {

@@ -5,6 +5,7 @@ import com.apoorvdarshan.calorietracker.ui.components.AppLayout
 import com.apoorvdarshan.calorietracker.ui.components.AppMeaning
 import com.apoorvdarshan.calorietracker.ui.components.AppSectionTitle
 import com.apoorvdarshan.calorietracker.ui.components.GlassAlertDialog
+import com.apoorvdarshan.calorietracker.ui.components.HomeUpdateBanner
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -600,6 +601,7 @@ DisposableEffect(lifecycleOwner, vm) {
                         today = today
                     )
                 }
+                HomeUpdateBanner(modifier = Modifier.padding(top = 6.dp))
             }
 
             // Calorie hero + macros + View More — grouped so the day-swipe gesture covers only
