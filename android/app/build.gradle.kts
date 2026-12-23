@@ -84,8 +84,8 @@ android {
         applicationId = "com.naborajs.fudcast"
         minSdk = 26
         targetSdk = 36
-        versionCode = 57
-        versionName = "1.0.2"
+        versionCode = 58
+        versionName = "1.1.0"
         // Release uses localized @string/app_name; debug also shows cleanly as "FudCast".
         manifestPlaceholders["launcherAppName"] = "@string/app_name"
 
