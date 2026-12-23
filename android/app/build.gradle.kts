@@ -52,6 +52,18 @@ val revenueCatGoogleApiKey = revenueCatKey(
 )
 val revenueCatTestStoreApiKey = revenueCatKey("revenuecat.test.store.api.key", "REVENUECAT_TEST_STORE_API_KEY")
 
+// Public VPS Supabase telemetry anon key (RLS-protected: write-only heartbeat RPC + read-only notices).
+// Read from local.properties or environment so forks and checkouts without a key disable telemetry cleanly.
+val fudcastTelemetryAnonKey: String =
+    (localProperties.getProperty("fudcast.telemetry.anon.key") ?: System.getenv("FUDCAST_TELEMETRY_ANON_KEY"))
+        ?.trim()
+        .orEmpty()
+val enableReleaseAbiSplits: Boolean =
+    providers.gradleProperty("abiSplits").orNull == "true" ||
+        gradle.startParameter.taskNames.any { it.contains("assembleRelease", ignoreCase = true) }
+val signReleaseWithDebug: Boolean =
+    providers.gradleProperty("signReleaseWithDebug").orNull == "true"
+
 // The AI provider and model catalog both apps share, compiled in as a constant: AIProvider is
 // used without a Context and in plain JVM tests, so it can't wait for assets. Parsing it here
 // also fails the build on malformed JSON or a checkout without the file.
@@ -84,6 +96,8 @@ android {
         // RevenueCat public Google Play SDK key (goog_…). Public by design, like the
         // iOS appl_ key. Empty disables billing: Hosted AI plans stay hidden.
         buildConfigField("String", "REVENUECAT_API_KEY", "\"$revenueCatGoogleApiKey\"")
+        buildConfigField("String", "FUDCAST_TELEMETRY_URL", "\"https://api.naborajs.me\"")
+        buildConfigField("String", "FUDCAST_TELEMETRY_ANON_KEY", JsonOutput.toJson(fudcastTelemetryAnonKey))
         buildConfigField("String", "AI_PROVIDER_CATALOG", JsonOutput.toJson(aiProviderCatalog))
     }
 
@@ -109,10 +123,15 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Only attach the signing config if keystore.properties exists. Without
-            // it, gradle emits app-release-unsigned.apk and you sign manually with
-            // apksigner before uploading to the Play Console.
-            signingConfigs.findByName("release")?.let { signingConfig = it }
+            // Only attach the release keystore when keystore.properties exists. Open-source
+            // CI builds can pass -PsignReleaseWithDebug=true so the slimmed release APK
+            // installs directly on phones; Play Store AAB pipelines stay unsigned without secrets.
+            val releaseSigning = signingConfigs.findByName("release")
+            if (releaseSigning != null) {
+                signingConfig = releaseSigning
+            } else if (signReleaseWithDebug) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
         debug {
             // Suffix the package so the debug build installs cleanly alongside a signed release.
@@ -144,6 +163,19 @@ android {
         buildConfig = true
         // voice_shortcut_package (below) for the static launcher shortcut.
         resValues = true
+    }
+
+    // Split release APKs by ARM ABI to eliminate unused x86/x86_64 emulator native libs.
+    // Guarded so bundleRelease (AAB), assembleDebug, and unit tests stay unaffected.
+    if (enableReleaseAbiSplits) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a")
+                isUniversalApk = false
+            }
+        }
     }
 
     lint {
