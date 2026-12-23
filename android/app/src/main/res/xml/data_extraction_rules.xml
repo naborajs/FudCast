@@ -5,11 +5,15 @@
         <exclude domain="file" path="body_progress_photos" />
         <exclude domain="sharedpref" path="fudcast_body_photos.xml" />
         <exclude domain="sharedpref" path="fudcast_ai_quota.xml" />
+        <exclude domain="sharedpref" path="fudcast_telemetry.xml" />
+        <exclude domain="sharedpref" path="fudcast_weekly_checkin.xml" />
         <exclude domain="sharedpref" path="fudai_secure_keys.xml" />
     </cloud-backup>
     <device-transfer>
         <!-- Keystore-encrypted prefs cannot decrypt on a different physical device. -->
         <exclude domain="sharedpref" path="fudai_secure_keys.xml" />
         <exclude domain="sharedpref" path="fudcast_ai_quota.xml" />
+        <exclude domain="sharedpref" path="fudcast_telemetry.xml" />
+        <exclude domain="sharedpref" path="fudcast_weekly_checkin.xml" />
     </device-transfer>
 </data-extraction-rules>

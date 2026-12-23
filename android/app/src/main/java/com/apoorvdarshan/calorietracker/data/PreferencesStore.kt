@@ -595,7 +595,7 @@ class PreferencesStore(
     suspend fun setAppUpdateNotificationsEnabled(v: Boolean) { ds.edit { it[Keys.APP_UPDATE_NOTIFICATIONS_ENABLED] = v } }
 
     // -- Water tracking --------------------------------------------------
-    val waterTrackingEnabled: Flow<Boolean> = ds.data.map { it[Keys.WATER_TRACKING_ENABLED] ?: false }
+    val waterTrackingEnabled: Flow<Boolean> = ds.data.map { it[Keys.WATER_TRACKING_ENABLED] ?: true }
     suspend fun setWaterTrackingEnabled(v: Boolean) { ds.edit { it[Keys.WATER_TRACKING_ENABLED] = v } }
 
     val waterDailyGoalMl: Flow<Int> = ds.data.map { it[Keys.WATER_DAILY_GOAL_ML] ?: 2_000 }
