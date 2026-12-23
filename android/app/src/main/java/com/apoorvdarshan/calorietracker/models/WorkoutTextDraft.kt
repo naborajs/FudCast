@@ -102,7 +102,14 @@ data class WorkoutTextDraft(val date: String, val exercises: List<WorkoutTextExe
         // rank first; cardio and common movements provide useful fallback candidates.
         fun candidates(description: String, library: List<ExerciseItem>): List<ExerciseItem> {
             val expanded = description.lowercase(java.util.Locale.ROOT)
-                .replace("skipping", "rope jumping").replace("jogging", "running")
+                .replace("skipping", "rope jumping")
+                .replace("jogging", "running")
+                .replace(Regex("""\bpush[\s-]?ups?\b"""), "push-up")
+                .replace(Regex("""\bpull[\s-]?ups?\b"""), "pull-up")
+                .replace(Regex("""\bchin[\s-]?ups?\b"""), "chin-up")
+                .replace(Regex("""\bsit[\s-]?ups?\b"""), "sit-up")
+                .replace(Regex("""\bbicep\s+curls?\b"""), "dumbbell curl")
+                .replace(Regex("""\bhammer\s+curls?\b"""), "dumbbell hammer curl")
             val words = Regex("[\\p{L}]{3,}").findAll(expanded).map { it.value }.toSet() -
                 setOf("the", "and", "sets", "reps", "minutes", "hours", "yesterday", "today")
             val common = listOf("bench press", "squat", "deadlift", "push-up", "pull-up", "lunge", "plank", "dumbbell curl")

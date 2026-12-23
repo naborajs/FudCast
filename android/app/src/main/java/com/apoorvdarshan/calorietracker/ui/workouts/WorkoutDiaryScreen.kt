@@ -95,6 +95,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
@@ -379,6 +380,24 @@ internal fun WorkoutDiaryScreen(
                             ) { dismissKeyboard() }
                     )
                 }
+            }
+
+            item(key = "workout-quick-log-bar") {
+                WorkoutGlassQuickLogRow(
+                    onSpeak = {
+                        dismissKeyboard()
+                        workoutStartsWithVoice = true
+                        workoutVoiceVisible = true
+                    },
+                    onType = {
+                        dismissKeyboard()
+                        workoutStartsWithVoice = false
+                        workoutTextInputVisible = true
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 2.dp)
+                )
             }
 
             if (state.exercises.isEmpty()) {
@@ -856,6 +875,77 @@ private fun WorkoutBurnHero(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun WorkoutGlassQuickLogRow(
+    onSpeak: () -> Unit,
+    onType: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val glassBg = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+    val glassBorder = if (isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.10f)
+    val labelColor = MaterialTheme.colorScheme.onBackground
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        WorkoutGlassQuickPill(
+            icon = Icons.Filled.Mic,
+            label = "Speak workout",
+            accent = AppColors.AccentOrange,
+            bg = glassBg,
+            border = glassBorder,
+            labelColor = labelColor,
+            onClick = onSpeak,
+            modifier = Modifier.weight(1f)
+        )
+        WorkoutGlassQuickPill(
+            icon = Icons.Filled.Edit,
+            label = "Type workout",
+            accent = AppColors.AccentBlue,
+            bg = glassBg,
+            border = glassBorder,
+            labelColor = labelColor,
+            onClick = onType,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun WorkoutGlassQuickPill(
+    icon: ImageVector,
+    label: String,
+    accent: Color,
+    bg: Color,
+    border: Color,
+    labelColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(32.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(32.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = labelColor,
+            maxLines = 1
+        )
     }
 }
 

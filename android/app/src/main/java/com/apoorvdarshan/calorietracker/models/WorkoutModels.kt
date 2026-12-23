@@ -433,7 +433,9 @@ data class WorkoutSession(
     val durationSeconds: Int = 0,
     val exercises: List<CompletedExercise>,
     val caloriesBurned: Int? = null,
-    val healthSyncVersion: Int? = null
+    val healthSyncVersion: Int? = null,
+    /** Optional user-defined label for renaming a completed workout session. */
+    val title: String? = null
 ) {
     val durationMinutes: Int get() = ceil(durationSeconds.coerceAtLeast(0) / 60.0).toInt()
     val exerciseCount: Int get() = exercises.size

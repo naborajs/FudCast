@@ -429,6 +429,22 @@ class WorkoutRepository(
         return renamed
     }
 
+    /** Renames a completed workout session in-place without disturbing logged sets or calories. */
+    suspend fun renameSession(sessionId: UUID, name: String): Boolean {
+        val trimmedName = WorkoutRoutinePlanner.sanitizedName(name)
+        var renamed = false
+        updateState { current ->
+            if (current.completedSessions.none { it.id == sessionId }) return@updateState current
+            renamed = true
+            current.copy(
+                completedSessions = current.completedSessions.map {
+                    if (it.id == sessionId) it.copy(title = trimmedName.ifEmpty { null }) else it
+                }
+            )
+        }
+        return renamed
+    }
+
     suspend fun deleteRoutine(
         routineId: UUID,
         imageStore: com.apoorvdarshan.calorietracker.services.FoodImageStore? = null
