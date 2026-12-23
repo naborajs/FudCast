@@ -1,0 +1,92 @@
+name	serving_label	serving_grams	kcal_100g	protein_100g	carbs_100g	fat_100g	fiber_100g	category
+Chapati / Phulka (whole wheat)	1 roti	35	240	8.5	46.0	2.8	6.2	bread
+Whole Wheat Paratha (plain)	1 paratha	60	295	7.2	42.0	11.0	5.0	bread
+Aloo Paratha	1 paratha	120	260	5.5	35.0	11.0	3.6	bread
+Paneer Paratha	1 paratha	130	285	11.5	31.0	13.0	3.1	bread
+Butter Naan	1 naan	90	310	8.2	48.0	9.5	2.0	bread
+Tandoori Roti	1 roti	50	248	8.8	48.5	2.2	5.8	bread
+Bajra Roti	1 roti	60	255	7.4	46.0	4.5	6.8	bread
+Jowar Roti	1 roti	60	235	7.0	47.0	2.4	6.4	bread
+Steamed White Rice (cooked)	1 katori	150	130	2.7	28.2	0.3	0.4	grain
+Jeera Rice (cooked)	1 katori	160	155	2.9	28.0	3.6	0.6	grain
+Brown Rice (cooked)	1 katori	150	112	2.6	23.5	0.9	1.8	grain
+Poha (flattened rice cooked)	1 katori	150	138	2.8	26.0	2.6	1.6	breakfast
+Upma (suji cooked)	1 katori	160	132	3.3	22.0	3.5	1.5	breakfast
+Idli (steamed)	1 idli	40	146	4.0	29.0	1.0	1.2	breakfast
+Plain Dosa	1 dosa	80	168	3.9	29.0	3.7	1.4	breakfast
+Masala Dosa	1 dosa	180	165	3.4	25.0	5.6	2.2	breakfast
+Besan Chilla	1 chilla	80	195	10.5	23.0	6.8	4.2	breakfast
+Moong Dal Chilla	1 chilla	80	172	11.2	22.0	4.1	4.0	breakfast
+Oats (dry rolled)	40g bowl	40	389	16.9	66.3	6.9	10.6	breakfast
+Dalia (broken wheat cooked)	1 katori	180	88	3.0	17.0	0.8	2.5	breakfast
+Sattu (roasted chana flour)	1 tbsp	15	395	21.0	58.0	6.0	11.0	protein
+Moong Dal (cooked tadka)	1 katori	150	105	6.8	16.5	1.5	3.8	dal
+Toor / Arhar Dal (cooked)	1 katori	150	112	6.4	17.8	1.9	3.5	dal
+Masoor Dal (cooked)	1 katori	150	108	7.2	17.0	1.2	4.0	dal
+Chana Dal (cooked)	1 katori	150	126	7.4	19.0	2.4	4.8	dal
+Dal Makhani	1 katori	160	158	6.2	14.5	8.4	3.6	dal
+Rajma Masala (cooked)	1 katori	160	128	6.8	18.5	3.0	5.2	dal
+Chole / Chana Masala	1 katori	160	148	7.0	20.0	4.5	5.5	dal
+Sambar	1 katori	150	65	3.0	10.0	1.4	2.6	dal
+Khichdi (moong + rice)	1 katori	180	115	4.2	20.5	1.8	2.0	meal
+Veg Pulao	1 plate	200	162	3.4	26.5	4.6	1.8	meal
+Chicken Biryani	1 plate	250	178	9.2	22.0	5.8	1.2	meal
+Veg Biryani	1 plate	250	152	3.8	24.0	4.4	2.2	meal
+Paneer (low fat / regular)	100g	100	265	18.3	1.2	20.8	0.0	protein
+Paneer Bhurji	1 katori	150	220	13.5	4.2	16.5	0.8	protein
+Palak Paneer	1 katori	160	162	9.5	6.5	11.0	2.5	protein
+Matar Paneer	1 katori	160	168	8.8	9.5	10.5	2.8	protein
+Soya Chunks (dry)	50g	50	345	52.0	33.0	0.5	13.0	protein
+Tofu (firm)	100g	100	144	15.8	2.8	8.7	1.9	protein
+Boiled Egg (whole)	1 large egg	50	155	12.6	1.1	10.6	0.0	protein
+Egg White (boiled)	1 white	33	52	10.9	0.7	0.2	0.0	protein
+Egg Bhurji (2 eggs)	1 serving	120	178	11.8	2.5	13.4	0.5	protein
+Chicken Breast (cooked)	100g	100	165	31.0	0.0	3.6	0.0	protein
+Chicken Curry (home style)	1 katori	180	148	14.5	4.2	8.2	0.9	protein
+Tandoori Chicken	100g	100	168	26.0	2.5	6.0	0.3	protein
+Fish Curry (rohu / katla)	1 katori	160	142	16.0	3.8	7.0	0.5	protein
+Whey Protein Isolate	1 scoop	30	370	80.0	5.0	2.0	0.0	protein
+Curd / Dahi (toned)	1 katori	150	62	3.5	4.7	3.1	0.0	dairy
+Greek Yogurt (plain)	100g	100	73	10.0	3.8	1.9	0.0	dairy
+Milk (toned)	1 glass	250	58	3.0	4.8	3.0	0.0	dairy
+Milk (full cream)	1 glass	250	82	3.2	4.7	5.5	0.0	dairy
+Buttermilk / Chaas	1 glass	250	24	1.5	2.4	0.9	0.0	dairy
+Sweet Lassi	1 glass	250	88	2.8	12.5	3.0	0.0	dairy
+Desi Ghee	1 tsp	5	900	0.0	0.0	100.0	0.0	fat
+Butter (salted)	1 tsp	5	717	0.9	0.1	81.1	0.0	fat
+Mustard Oil / Sarso Tel	1 tbsp	14	884	0.0	0.0	100.0	0.0	fat
+Olive Oil	1 tbsp	14	884	0.0	0.0	100.0	0.0	fat
+Coconut Oil	1 tbsp	14	862	0.0	0.0	100.0	0.0	fat
+Peanut Butter (unsweetened)	1 tbsp	16	588	25.0	20.0	50.0	6.0	fat
+Almonds (badam)	10 almonds	12	579	21.2	21.6	49.9	12.5	nuts
+Roasted Peanuts (moongfali)	1 handful	28	567	25.8	16.1	49.2	8.5	nuts
+Walnuts (akhrot)	4 halves	15	654	15.2	13.7	65.2	6.7	nuts
+Cashews (kaju)	10 cashews	15	553	18.2	30.2	43.8	3.3	nuts
+Chia Seeds	1 tbsp	12	486	16.5	42.1	30.7	34.4	nuts
+Flax Seeds (alsi)	1 tbsp	10	534	18.3	28.9	42.2	27.3	nuts
+Bhindi Masala (okra)	1 katori	120	105	2.5	9.5	6.4	3.8	veg
+Aloo Gobhi	1 katori	140	118	2.4	15.2	5.4	2.8	veg
+Palak Sabzi (spinach)	1 katori	130	68	3.8	5.2	3.5	2.9	veg
+Mixed Vegetable Sabzi	1 katori	140	96	2.6	11.0	4.8	3.2	veg
+Boiled Potato (aloo)	1 medium	100	87	1.9	20.1	0.1	1.8	veg
+Cucumber (kheera)	100g	100	15	0.7	3.6	0.1	0.5	veg
+Tomato (tamatar)	1 medium	100	18	0.9	3.9	0.2	1.2	veg
+Onion (pyaz)	1 medium	80	40	1.1	9.3	0.1	1.7	veg
+Sprouts Salad (moong)	1 bowl	120	72	5.5	11.0	0.5	3.4	veg
+Banana (kela)	1 medium	118	89	1.1	22.8	0.3	2.6	fruit
+Apple (seb)	1 medium	180	52	0.3	13.8	0.2	2.4	fruit
+Mango (aam)	1 cup	150	60	0.8	15.0	0.4	1.6	fruit
+Papaya (papita)	1 cup	145	43	0.5	10.8	0.3	1.7	fruit
+Guava (amrood)	1 medium	100	68	2.6	14.3	1.0	5.4	fruit
+Pomegranate (anar)	1 katori	100	83	1.7	18.7	1.2	4.0	fruit
+Orange (santra)	1 medium	130	47	0.9	11.8	0.1	2.4	fruit
+Dates (khajoor)	2 dates	16	282	2.5	75.0	0.4	8.0	fruit
+Brown Bread (whole wheat)	1 slice	30	252	9.0	48.0	3.2	5.5	bread
+White Bread	1 slice	28	265	9.0	49.0	3.2	2.7	bread
+Honey (shahad)	1 tsp	7	304	0.3	82.4	0.0	0.2	sweet
+Jaggery (gud)	1 tbsp	15	383	0.4	98.0	0.1	0.0	sweet
+Chai (milk + little sugar)	1 cup	150	48	1.6	6.8	1.6	0.0	drink
+Black Coffee	1 cup	240	2	0.3	0.0	0.0	0.0	drink
+Coconut Water	1 glass	240	19	0.7	3.7	0.2	1.1	drink
+Roasted Makhana (fox nuts)	1 bowl	25	347	9.7	76.9	0.1	7.6	snack
+Roasted Chana (bhuna chana)	1 handful	30	369	19.5	58.0	5.3	12.5	snack
