@@ -19,12 +19,14 @@ enum class AppAppearance(val key: String) {
     DARK("dark"),
     DARK_GRAY("darkGray"),
     NATURE("nature"),
-    NATURE_DARK("natureDark");
+    NATURE_DARK("natureDark"),
+    SIGNAL("signal"),
+    SIGNAL_DARK("signalDark");
 
     fun isDark(systemDark: Boolean): Boolean = when (this) {
         SYSTEM -> systemDark
-        LIGHT, NATURE -> false
-        DARK, DARK_GRAY, NATURE_DARK -> true
+        LIGHT, NATURE, SIGNAL -> false
+        DARK, DARK_GRAY, NATURE_DARK, SIGNAL_DARK -> true
     }
 
     fun resolved(systemDark: Boolean): AppAppearance = when (this) {
@@ -122,6 +124,66 @@ internal fun paletteFor(resolved: AppAppearance): AppearancePalette = when (reso
             Color(0xFF4CAF50),
             Color(0xFF43A047),
             Color(0xFF388E3C)
+        )
+    )
+    AppAppearance.SIGNAL -> AppearancePalette(
+        isDark = false,
+        background = Color(0xFFFFFFFF),
+        surface = Color(0xFFFEFEFF),
+        secondary = Color(0xFFFDFEFE),
+        onSecondary = Color(0xFF1B3139),
+        mutedSurface = Color(0xFFEEEDE9),
+        surfaceHigh = Color(0xFFEEEDE9),
+        surfaceLowest = Color(0xFFFFFFFF),
+        accent = Color(0xFFEEEDE9),
+        onAccent = Color(0xFF1B3139),
+        onBackground = Color(0xFF1B3139),
+        mutedForeground = Color(0xFF5A6F77),
+        outline = Color(0xFFE4E6E7),
+        outlineVariant = Color(0xFFE4E6E7),
+        primaryDefault = Color(0xFFEB1600),
+        onPrimaryDefault = Color(0xFFFFFFFF),
+        primaryGradientEnd = Color(0xFFFF5F46),
+        destructive = Color(0xFFDC2626),
+        onDestructive = Color(0xFFFFFFFF),
+        errorContainer = Color(0xFFF9DEDC),
+        overrideAppColorsPrimary = true,
+        charts = listOf(
+            Color(0xFFEB1600),
+            Color(0xFF016BC1),
+            Color(0xFFFF5F46),
+            Color(0xFF8ACAFF),
+            Color(0xFF1B5162)
+        )
+    )
+    AppAppearance.SIGNAL_DARK -> AppearancePalette(
+        isDark = true,
+        background = Color(0xFF0D1011),
+        surface = Color(0xFF0D1011),
+        secondary = Color(0xFF191C1D),
+        onSecondary = Color(0xFFFFFFFF),
+        mutedSurface = Color(0xFF191C1D),
+        surfaceHigh = Color(0xFF2A2D2E),
+        surfaceLowest = Color(0xFF07090A),
+        accent = Color(0xFF191C1D),
+        onAccent = Color(0xFFFFFFFF),
+        onBackground = Color(0xFFFFFFFF),
+        mutedForeground = Color(0xFFBBBCBC),
+        outline = Color(0xFF2A2D2E),
+        outlineVariant = Color(0xFF2A2D2E),
+        primaryDefault = Color(0xFFEB1600),
+        onPrimaryDefault = Color(0xFFFFFFFF),
+        primaryGradientEnd = Color(0xFFFF5F46),
+        destructive = Color(0xFFDC2626),
+        onDestructive = Color(0xFFFFFFFF),
+        errorContainer = Color(0xFF4A1E1C),
+        overrideAppColorsPrimary = true,
+        charts = listOf(
+            Color(0xFFEB1600),
+            Color(0xFF016BC1),
+            Color(0xFFFF5F46),
+            Color(0xFF8ACAFF),
+            Color(0xFF1B5162)
         )
     )
     AppAppearance.DARK_GRAY -> AppearancePalette(
