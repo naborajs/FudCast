@@ -31,8 +31,10 @@ class VoiceInstructionsTest {
     @Test
     fun instructionsCarryPersonaRulesDataAndDate() {
         val text = VoiceInstructions.build(input())
-        assertTrue(text.startsWith("You are Fud AI's voice assistant and coach"))
-        assertTrue(text.contains("Your name for this session is \"Brulee\""))
+        assertTrue(text.startsWith("You are FudCast's voice assistant and coach"))
+        assertTrue(text.contains("Your name for this session is \"FudCast\""))
+        assertTrue(text.contains("describe_workout"))
+        assertTrue(text.contains("Live camera form coaching"))
         assertTrue(text.contains("Reply in the language the user speaks."))
         assertTrue(text.contains("Never invent numbers"))
         assertTrue(text.contains("user_confirmed: true unless the user agreed"))
@@ -48,8 +50,8 @@ class VoiceInstructionsTest {
     @Test
     fun mascotSettingsRoundTripAndReachTheSessionWithoutChangingConfirmation() {
         val defaults = VoiceMascotPreferences()
-        assertEquals(VoiceMascot.BRULEE, defaults.selected)
-        assertEquals("Brulee", defaults.profile.name)
+        assertEquals(VoiceMascot.ORB, defaults.selected)
+        assertEquals("FudCast", defaults.profile.name)
         assertEquals(VoiceMascotColor.ORIGINAL, defaults.profile.options.color)
         assertEquals(9, VoiceMascot.entries.size)
         assertEquals(VoiceMascot.BRULEE, VoiceMascotPreferences.decode("""{"selected":"brulee"}""").selected)
