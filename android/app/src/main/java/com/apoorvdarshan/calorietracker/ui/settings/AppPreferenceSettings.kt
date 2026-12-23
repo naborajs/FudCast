@@ -74,11 +74,15 @@ internal fun AppPreferenceSettings(
     }
     SectionCard {
         SettingChoiceRow(stringResource(R.string.settings_appearance), ui.appearanceMode,
-            listOf("system", "light", "dark", "darkGray"), Icons.Outlined.Brightness6, optionLabel = {
+            listOf("system", "light", "dark", "darkGray", "nature", "natureDark", "signal", "signalDark"), Icons.Outlined.Brightness6, optionLabel = {
             when (it) {
                 "light" -> stringResource(R.string.settings_appearance_light)
                 "dark" -> stringResource(R.string.settings_appearance_dark)
                 "darkGray" -> stringResource(R.string.settings_appearance_dark_gray)
+                "nature" -> stringResource(R.string.settings_appearance_nature)
+                "natureDark" -> stringResource(R.string.settings_appearance_nature_dark)
+                "signal" -> stringResource(R.string.settings_appearance_signal)
+                "signalDark" -> stringResource(R.string.settings_appearance_signal_dark)
                 else -> stringResource(R.string.settings_appearance_system)
             }
         }, optionIcon = ::appearanceIcon, onSelect = vm::setAppearanceMode)

@@ -42,10 +42,19 @@ enum class AppThemeColor(
 object AppColors {
     private var activeThemeColor: AppThemeColor = AppThemeColor.SANA_INK
     private var activeDarkTheme: Boolean = false
+    private var activePrimaryOverride: Color? = null
+    private var activePrimaryEndOverride: Color? = null
 
-    fun setThemeColor(themeColor: AppThemeColor, darkTheme: Boolean = activeDarkTheme) {
+    fun setThemeColor(
+        themeColor: AppThemeColor,
+        darkTheme: Boolean = activeDarkTheme,
+        primaryOverride: Color? = null,
+        primaryEndOverride: Color? = null
+    ) {
         activeThemeColor = themeColor
         activeDarkTheme = darkTheme
+        activePrimaryOverride = primaryOverride
+        activePrimaryEndOverride = primaryEndOverride
     }
 
     val ThemeColor: AppThemeColor
@@ -55,17 +64,17 @@ object AppColors {
         get() = activeDarkTheme
 
     val CalorieStart: Color
-        get() = if (activeThemeColor == AppThemeColor.SANA_INK && activeDarkTheme) {
-            Color.White
-        } else {
-            activeThemeColor.start
+        get() = when {
+            activeThemeColor == AppThemeColor.SANA_INK && activePrimaryOverride != null -> activePrimaryOverride!!
+            activeThemeColor == AppThemeColor.SANA_INK && activeDarkTheme -> Color.White
+            else -> activeThemeColor.start
         }
 
     val CalorieEnd: Color
-        get() = if (activeThemeColor == AppThemeColor.SANA_INK && activeDarkTheme) {
-            Color(0xFFDCDCDB)
-        } else {
-            activeThemeColor.end
+        get() = when {
+            activeThemeColor == AppThemeColor.SANA_INK && activePrimaryEndOverride != null -> activePrimaryEndOverride!!
+            activeThemeColor == AppThemeColor.SANA_INK && activeDarkTheme -> Color(0xFFDCDCDB)
+            else -> activeThemeColor.end
         }
 
     val Calorie: Color
