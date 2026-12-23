@@ -956,12 +956,35 @@ class FoodAnalysisService(
         if (provider.requiresApiKey && apiKey.isNullOrEmpty()) throw AiError.NoApiKey
         val requestClient = clientForProvider(okHttp, provider, requestTimeoutSeconds)
         return when (provider.apiFormat) {
-            AIProvider.ApiFormat.GEMINI ->
-                GeminiClient.analyze(
-                    requestClient, baseUrl, model, apiKey!!, prompt, imageBytesList,
-                    generationConfig = GeminiClient.GenerationConfig.forFoodAnalysis(model, maxTokens, jsonResponse),
-                    retryDelays = RetryPolicy.interactiveDelays
-                )
+            AIProvider.ApiFormat.GEMINI -> {
+                val candidates = keyStore.allGeminiApiKeys(primaryOverride = apiKey)
+                    .ifEmpty { listOf(apiKey!!) }
+                var lastError: Throwable? = null
+                for ((idx, keyCandidate) in candidates.withIndex()) {
+                    try {
+                        return GeminiClient.analyze(
+                            requestClient, baseUrl, model, keyCandidate, prompt, imageBytesList,
+                            generationConfig = GeminiClient.GenerationConfig.forFoodAnalysis(model, maxTokens, jsonResponse),
+                            retryDelays = RetryPolicy.interactiveDelays
+                        )
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (err: Throwable) {
+                        lastError = err
+                        val retryable = err is AiError.Failure &&
+                            err.kind in setOf(
+                                AiErrorKind.RATE_LIMIT,
+                                AiErrorKind.DAILY_QUOTA,
+                                AiErrorKind.QUOTA,
+                                AiErrorKind.KEY_REJECTED,
+                                AiErrorKind.OVERLOADED,
+                                AiErrorKind.CREDITS
+                            )
+                        if (!retryable || idx == candidates.lastIndex) throw err
+                    }
+                }
+                throw (lastError ?: AiError.InvalidResponse)
+            }
             AIProvider.ApiFormat.ANTHROPIC ->
                 AnthropicClient.analyze(requestClient, baseUrl, model, apiKey!!, prompt, imageBytesList, maxTokens)
             AIProvider.ApiFormat.OPENAI_COMPATIBLE ->
