@@ -35,7 +35,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 enum class OnboardingStep {
-    WELCOME, GENDER, BIRTHDAY, HEIGHT_WEIGHT, BODY_FAT,
+    WELCOME, NAME, GENDER, BIRTHDAY, HEIGHT_WEIGHT, BODY_FAT,
     ACTIVITY, GOAL, GOAL_WEIGHT, GOAL_SPEED,
     NOTIFICATIONS, HEALTH_CONNECT, PROVIDER,
     BUILDING_PLAN, PLAN_READY
@@ -62,6 +62,7 @@ enum class FinalPlansOffer {
 
 data class OnboardingState(
     val step: OnboardingStep = OnboardingStep.WELCOME,
+    val name: String = "",
     /** Null until it is chosen: a wrong default would give a wrong calorie goal. */
     val gender: Gender? = null,
     val birthday: LocalDate = LocalDate.now().minusYears(25),
@@ -117,6 +118,8 @@ data class OnboardingState(
     val submitting: Boolean = false,
     /** What the building page worked out. Null until then, and again when it starts over. */
     val calculatedPlan: GoalCalculation? = null,
+    /** Transparent label showing whether AI or the local formula computed the plan. */
+    val planSourceLabel: String? = null,
     /** The numbers on the plan page: the calculated ones, then as the user changes them. */
     val plan: PlanValues? = null
 ) {
@@ -203,6 +206,7 @@ data class OnboardingState(
     /** The sex page can't be left without a choice, so there is always one by the time a plan
      *  is needed. */
     fun buildProfile(): UserProfile = UserProfile(
+        name = name.trim().ifEmpty { null },
         gender = checkNotNull(gender) { "Sex is chosen before the plan is built" },
         birthday = birthday.atStartOfDay(ZoneId.systemDefault()).toInstant(),
         heightCm = heightCm.toDouble(),
@@ -258,10 +262,21 @@ class OnboardingViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { container.billing.refreshCustomerInfo() }
     }
 
+    /** Lets users finish onboarding immediately using local formulas and add a key later in Settings. */
+    fun skipAiForNow() {
+        if (_ui.value.step != OnboardingStep.PROVIDER) return
+        viewModelScope.launch {
+            container.prefs.setAiAccessMode(AiAccessMode.BYOK)
+            _ui.update { it.copy(step = OnboardingStep.BUILDING_PLAN) }
+            buildPlan()
+        }
+    }
+
     fun showHostedPlans() {
         container.hostedUi.show(HostedPrompt.Paywall)
     }
 
+    fun setName(v: String) { _ui.value = _ui.value.copy(name = v.take(60)) }
     fun setGender(v: Gender) { _ui.value = _ui.value.copy(gender = v) }
     fun setBirthday(v: LocalDate) {
         _ui.value = _ui.value.copy(birthday = OnboardingRules.birthdayOnWheels(v))
@@ -382,7 +397,7 @@ class OnboardingViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
     private fun hasAnyApiKey(): Boolean =
-        AIProvider.fudCastProviders.any { !container.keyStore.apiKey(it).isNullOrBlank() } ||
+        AIProvider.entries.any { it.requiresApiKey && !container.keyStore.apiKey(it).isNullOrBlank() } ||
             _ui.value.apiKey.trim().isNotEmpty()
     fun setGoalWeight(v: Double) { _ui.value = _ui.value.copy(goalWeightKg = v) }
     fun setWeeklyChange(v: Double) { _ui.value = _ui.value.copy(weeklyChangeKg = v) }
@@ -492,25 +507,63 @@ class OnboardingViewModel(private val container: AppContainer) : ViewModel() {
     /** Works out the same plan as Adaptive Goals without spending a free scan, always from
      *  fresh numbers. It belongs to the building page, which can't be left before it is done;
      *  recreating the Activity meanwhile doesn't start it again. */
+    /** Starts instantly with the deterministic local plan so BUILDING_PLAN never hangs at 80%,
+     *  then refines targets with the user's configured AI provider in the background. */
     private fun buildPlan() {
         planJob?.cancel()
-        _ui.update { it.copy(calculatedPlan = null, plan = null) }
+        val state = _ui.value
+        val profile = state.buildProfile()
+        val local = GoalCalculation.local(profile, measured = null, learned = null)
+        val hasKey = hasAnyApiKey()
+        val initialLabel = if (hasKey) {
+            "Starting targets ready · Refining with ${state.aiProvider.apiKeyBrandName} in background…"
+        } else {
+            "Calculated locally (add an API key in Settings anytime for AI tuning)"
+        }
+        _ui.update {
+            it.copy(
+                calculatedPlan = local,
+                plan = local.values,
+                planSourceLabel = initialLabel
+            )
+        }
+        if (!hasKey) return
+
         planJob = viewModelScope.launch {
-            val state = _ui.value
-            val profile = state.buildProfile()
-            val result = try {
-                container.foodAnalysis.calculateGoals(
-                    profile,
-                    heightMetric = state.heightMetric,
-                    weightMetric = state.weightMetric,
-                    automatic = true
-                )
+            val aiResult = try {
+                kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                    container.foodAnalysis.calculateGoals(
+                        profile,
+                        heightMetric = state.heightMetric,
+                        weightMetric = state.weightMetric,
+                        automatic = true
+                    )
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                GoalCalculation.local(profile, measured = null, learned = null)
+                null
             }
-            _ui.update { it.copy(calculatedPlan = result, plan = result.values) }
+            if (aiResult != null) {
+                _ui.update { current ->
+                    // Never overwrite numbers the user already hand-edited on PlanReadyStep.
+                    if (current.planEdited) {
+                        current.copy(planSourceLabel = "Kept your manual edits (AI suggestion ready)")
+                    } else {
+                        current.copy(
+                            calculatedPlan = aiResult,
+                            plan = aiResult.values,
+                            planSourceLabel = "Tuned with ${state.aiProvider.apiKeyBrandName} (${state.aiModel})"
+                        )
+                    }
+                }
+            } else {
+                _ui.update { current ->
+                    current.copy(
+                        planSourceLabel = "Using local formula (AI unavailable or timed out — retry later in Settings)"
+                    )
+                }
+            }
         }
     }
 

@@ -18,8 +18,8 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.automirrored.outlined.TrendingDown
 import androidx.compose.material.icons.automirrored.outlined.TrendingFlat
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +45,8 @@ import com.apoorvdarshan.calorietracker.models.WeightGoal
 import com.apoorvdarshan.calorietracker.ui.components.UnitToggle
 import com.apoorvdarshan.calorietracker.ui.components.WEIGHT_WHEEL_LBS_PER_KG
 import com.apoorvdarshan.calorietracker.ui.theme.AppColors
+import java.time.LocalDate
+import java.time.Period
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -81,6 +83,9 @@ internal fun goalDateText(days: Int): String =
 @Composable
 internal fun GoalStep(
     selected: WeightGoal,
+    weightKg: Double,
+    heightCm: Int,
+    birthday: LocalDate,
     customText: String,
     resultNote: String?,
     classifying: Boolean,
@@ -89,11 +94,29 @@ internal fun GoalStep(
     onClassifyCustom: () -> Unit,
     onContinue: () -> Unit
 ) {
+    val ageYears = Period.between(birthday, LocalDate.now()).years.coerceAtLeast(13)
+    val bmiAdvice = BmiAdvisor.analyze(weightKg, heightCm, ageYears)
+    val warning = BmiAdvisor.goalWarning(selected, weightKg, heightCm, ageYears)
     OnboardingPage(
         title = stringResource(R.string.onboarding_goal_title),
         subtitle = stringResource(R.string.onboarding_goal_subtitle),
         footer = { OnboardingFooter(text = stringResource(R.string.action_continue), onClick = onContinue) }
     ) {
+        OnboardingCard {
+            Text(
+                bmiAdvice.headline,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (bmiAdvice.category == BmiAdvisor.Category.HEALTHY) AppColors.AccentBlue else AppColors.AccentOrange
+            )
+            Text(
+                bmiAdvice.message,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = secondaryColor(),
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         for (goal in WeightGoal.entries) {
             OnboardingChoiceCard(
                 icon = goalIcon(goal),
@@ -102,9 +125,12 @@ internal fun GoalStep(
                 onClick = { onSelect(goal) }
             )
         }
+        if (warning != null) {
+            OnboardingNotice(text = warning)
+        }
         OnboardingCard(selected = resultNote != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AppColors.AccentOrange, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.TrackChanges, contentDescription = null, tint = AppColors.AccentBlue, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     stringResource(R.string.onboarding_goal_custom_title),

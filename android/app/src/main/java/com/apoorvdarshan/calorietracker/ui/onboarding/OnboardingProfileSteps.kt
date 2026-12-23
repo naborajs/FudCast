@@ -29,9 +29,9 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Accessibility
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Chair
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Man
@@ -80,6 +80,32 @@ import java.time.Period
 @Composable
 private fun ContinueFooter(onContinue: () -> Unit, enabled: Boolean = true) {
     OnboardingFooter(text = stringResource(R.string.action_continue), onClick = onContinue, enabled = enabled)
+}
+
+/** First personal step: lets the AI coach and voice assistant address the user by name. */
+@Composable
+internal fun NameStep(name: String, onChange: (String) -> Unit, onContinue: () -> Unit) {
+    OnboardingPage(
+        title = stringResource(R.string.onboarding_name_title),
+        subtitle = stringResource(R.string.onboarding_name_subtitle),
+        footer = { ContinueFooter(onContinue) }
+    ) {
+        OnboardingCard {
+            OutlinedTextField(
+                value = name,
+                onValueChange = onChange,
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.onboarding_name_hint)) },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = AppColors.AccentBlue,
+                    cursorColor = AppColors.AccentBlue,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.16f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
 
 /** Nothing is chosen at first: a wrong default would give a wrong calorie goal. */
@@ -147,6 +173,7 @@ internal fun OnboardingCardDivider() {
 internal fun HeightWeightStep(
     cm: Int,
     kg: Double,
+    birthday: LocalDate,
     heightMetric: Boolean,
     weightMetric: Boolean,
     onHeightChange: (Int) -> Unit,
@@ -154,6 +181,8 @@ internal fun HeightWeightStep(
     onToggle: (Boolean) -> Unit,
     onContinue: () -> Unit
 ) {
+    val ageYears = remember(birthday) { Period.between(birthday, LocalDate.now()).years.coerceAtLeast(13) }
+    val bmiAdvice = remember(kg, cm, ageYears) { BmiAdvisor.analyze(kg, cm, ageYears) }
     OnboardingPage(
         title = stringResource(R.string.onboarding_height_weight_title),
         subtitle = stringResource(R.string.onboarding_height_weight_subtitle),
@@ -184,6 +213,24 @@ internal fun HeightWeightStep(
                 metric = weightMetric,
                 unit = stringResource(if (weightMetric) R.string.unit_kg else R.string.unit_lbs),
                 onChange = onWeightChange
+            )
+        }
+        OnboardingCard {
+            Text(
+                bmiAdvice.headline,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = when (bmiAdvice.category) {
+                    BmiAdvisor.Category.HEALTHY -> AppColors.AccentBlue
+                    else -> AppColors.AccentOrange
+                }
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                bmiAdvice.message,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                color = secondaryColor()
             )
         }
     }
@@ -423,7 +470,7 @@ internal fun ActivityStep(
         }
         OnboardingCard(selected = resultNote != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AppColors.AccentOrange, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.EditNote, contentDescription = null, tint = AppColors.AccentBlue, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     stringResource(R.string.onboarding_activity_custom_title),

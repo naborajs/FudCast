@@ -147,11 +147,13 @@ private fun OnboardingPageContent(
             } else {
                 WelcomeStep(onStart = goOn, onUsedBefore = vm::openReturningUser)
             }
+        OnboardingStep.NAME -> NameStep(name = ui.name, onChange = vm::setName, onContinue = goOn)
         OnboardingStep.GENDER -> GenderStep(selected = ui.gender, onSelect = vm::setGender, onContinue = goOn)
         OnboardingStep.BIRTHDAY -> BirthdayStep(current = ui.birthday, onChange = vm::setBirthday, onContinue = goOn)
         OnboardingStep.HEIGHT_WEIGHT -> HeightWeightStep(
             cm = ui.heightCm,
             kg = ui.weightKg,
+            birthday = ui.birthday,
             heightMetric = ui.heightMetric,
             weightMetric = ui.weightMetric,
             onHeightChange = vm::setHeight,
@@ -184,6 +186,9 @@ private fun OnboardingPageContent(
         )
         OnboardingStep.GOAL -> GoalStep(
             selected = ui.goal,
+            weightKg = ui.weightKg,
+            heightCm = ui.heightCm,
+            birthday = ui.birthday,
             customText = ui.customGoalText,
             resultNote = ui.goalResultNote,
             classifying = ui.classifyingGoal,
