@@ -958,12 +958,20 @@ viewModelScope.launch {
 
     fun dismissPending() {
         cacheFailedMealInput(null)
+        val runningJob = analysisJob
+        analysisJob = null
+        analysisGeneration += 1
+        runningJob?.cancel()
+        container.analyzingFood.value = false
         retryAction = null
         labelScanBarcode.clear()
         scanLabelOfferBarcode = null
         draftSaveGeneration += 1
         val previousDraftImages = _ui.value.pendingDraftImageFilenames
         _ui.value = _ui.value.copy(
+            analyzing = false,
+            analysisProgress = null,
+            foodSaveInProgress = false,
             pendingAnalysis = null,
             pendingImageBytes = null,
             pendingAdditionalImageBytes = emptyList(),
@@ -975,6 +983,7 @@ viewModelScope.launch {
             errorOffersScanLabel = false
         )
         viewModelScope.launch {
+            runningJob?.join()
             discardPendingDraftSafely(previousDraftImages)
         }
     }
