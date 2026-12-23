@@ -72,9 +72,9 @@ android {
         applicationId = "com.naborajs.fudcast"
         minSdk = 26
         targetSdk = 36
-        versionCode = 55
-        versionName = "9.2.0"
-        // Release uses localized @string/app_name; debug overrides to "FudCast Debug".
+        versionCode = 57
+        versionName = "1.0.2"
+        // Release uses localized @string/app_name; debug also shows cleanly as "FudCast".
         manifestPlaceholders["launcherAppName"] = "@string/app_name"
 
         testInstrumentationRunner = "com.apoorvdarshan.calorietracker.testing.FudAITestRunner"
@@ -115,12 +115,10 @@ android {
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
         debug {
-            // Suffix the package + version so the debug build installs side-by-side
-            // with the production app. Launcher label: "FudCast Debug".
+            // Suffix the package so the debug build installs cleanly alongside a signed release.
+            // Launcher label stays cleanly "FudCast".
             applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
-            // Literal placeholder so locale app_name strings can't override the label.
-            manifestPlaceholders["launcherAppName"] = "FudCast Debug"
+            manifestPlaceholders["launcherAppName"] = "FudCast"
             buildConfigField("String", "WORKOUT_VECTORS_BASE_URL", "\"$debugWorkoutVectorsBaseUrl\"")
             // .debug packages are unknown to Google Play, so debug builds use a
             // RevenueCat Test Store key (never shipped: the SDK crashes on purpose
