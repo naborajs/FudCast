@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -453,7 +454,7 @@ private fun ProviderKeys(vm: SettingsViewModel, revision: Int, primary: AIProvid
     }
     InlinePicker(stringResource(R.string.settings_ai_provider), stringResource(provider.displayNameRes),
         { AIProviderBrandIcon(provider, Modifier.size(19.dp)) }) { close ->
-        AIProvider.fudCastProviders.filter { it.requiresApiKey }.forEach { p ->
+        AIProvider.allProvidersOrdered.filter { it.requiresApiKey }.forEach { p ->
             MenuOption(stringResource(p.displayNameRes), provider == p, p) { close(); provider = p }
         }
     }
@@ -476,6 +477,54 @@ private fun ProviderKeys(vm: SettingsViewModel, revision: Int, primary: AIProvid
         }
     }
     Note(R.string.model_shared_key)
+    if (provider == AIProvider.GEMINI) {
+        var backupInput by remember(revision) { mutableStateOf("") }
+        var backupKeys by remember(revision) { mutableStateOf(vm.container.keyStore.geminiBackupApiKeys()) }
+        HorizontalDivider(Modifier.padding(horizontal = AppLayout.CardPadding), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        Column(
+            Modifier.padding(horizontal = AppLayout.CardPadding, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                "Backup Gemini Keys (${backupKeys.size})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "Automatically rotated if your primary Gemini key hits rate limits (HTTP 429) or quota errors. Stored encrypted on this device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = settingsGrey
+            )
+            FudGlassTextField(
+                backupInput,
+                { backupInput = it },
+                Modifier.fillMaxWidth(),
+                "Paste extra AIza... key",
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            )
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                if (backupKeys.isNotEmpty()) {
+                    SettingsPillButton("Clear backups", {
+                        vm.container.keyStore.setGeminiBackupApiKeys(emptyList())
+                        backupKeys = emptyList()
+                    }, color = MaterialTheme.colorScheme.error)
+                }
+                SettingsPillButton("Add backup", {
+                    val trimmed = backupInput.trim()
+                    if (trimmed.isNotEmpty()) {
+                        val next = (backupKeys + trimmed).distinct()
+                        vm.container.keyStore.setGeminiBackupApiKeys(next)
+                        backupKeys = next
+                        backupInput = ""
+                    }
+                }, enabled = backupInput.isNotBlank())
+            }
+        }
+    }
     if (confirm) GlassAlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text(stringResource(R.string.settings_clear_key)) },
