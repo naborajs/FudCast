@@ -1,6 +1,7 @@
 package com.apoorvdarshan.calorietracker.ui.home
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -100,7 +101,7 @@ fun EditFoodEntrySheet(
 ) {
     val state = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden }
+        confirmValueChange = { true }
     )
     var currentBaseEntry by remember(entry) { mutableStateOf(entry) }
     val productInfoShown by container.prefs.productInfoShown.collectAsState(initial = false)
@@ -169,6 +170,16 @@ fun EditFoodEntrySheet(
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    BackHandler {
+        when {
+            previewPhotoIndex != null -> previewPhotoIndex = null
+            ingredientEditor != null -> ingredientEditor = null
+            showDatePicker -> showDatePicker = false
+            showTimePicker -> showTimePicker = false
+            showDeleteConfirmation -> showDeleteConfirmation = false
+            !isReprocessing -> onDismiss()
+        }
+    }
     val context = LocalContext.current
     val reprocessingFailed = stringResource(R.string.edit_reprocessing_failed)
     val focusManager = LocalFocusManager.current
