@@ -460,7 +460,7 @@ private fun PaywallLayout(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // The artwork has its own margin; this lines it up with the text below.
-                Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.offset(x = (-6).dp).size(44.dp))
+                Image(painterResource(R.drawable.ic_fudcast_logo), contentDescription = null, modifier = Modifier.offset(x = (-6).dp).size(44.dp))
                 IconButton(onClick = onClose) {
                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.hosted_close), tint = secondaryText())
                 }

@@ -124,7 +124,7 @@ fun AboutAppHeader() {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Image(
-            painter = painterResource(R.drawable.ic_logo),
+            painter = painterResource(R.drawable.ic_fudcast_logo),
             contentDescription = null,
             modifier = Modifier.size(64.dp)
         )
