@@ -1,44 +1,15 @@
-# Store checks: validates the store data, the store-release config and these callers
-# against the pinned store-release version. Never uploads anything. Safe to run anytime.
-# Rendered by `run.py callers render --platform checks`.
-name: Store checks
+# Disabled upstream workflow: previously called apoorvdarshan/store-release
+# with upstream Play Store secrets not present on this fork.
+# Kept manual-only (safe green no-op) so pushes/PRs never send failure emails.
+name: Upstream Store Checks (disabled)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "**"
-      - "!**"
-  pull_request:
-    paths:
-      - "**"
-      - "!**"
   workflow_dispatch:
 
-permissions:
-  contents: read
-
-# A newer push to a pull request cancels its older run; main and manual runs are never cancelled.
-concurrency:
-  group: store-checks-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions: {}
 
 jobs:
-  checks:
-    uses: apoorvdarshan/store-release/.github/workflows/checks.yml@ef647eae9a28a7d190e45f59c6a2114d88f4a55a # v0.6.0
-    permissions:
-      contents: read
-
-  # One stable check name across store-release versions (not a required check in v0.6.0).
-  store-release:
-    needs: checks
-    if: ${{ always() }}
+  skipped:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    # It reads only the checks job's result: no token permission at all.
-    permissions: {}
     steps:
-      - name: Require the store checks to pass
-        env:
-          RESULT: ${{ needs.checks.result }}
-        run: test "$RESULT" = success
+      - run: echo "Upstream apoorvdarshan/store-release checks are disabled in FudCast. See android-ci.yml."
