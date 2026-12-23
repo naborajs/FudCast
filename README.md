@@ -1,6 +1,12 @@
 <div align="center">
   <h1>FudCast</h1>
   <p><strong>No subscription walls. No cloud lock-in. Just calm, accurate meal logging on Android.</strong></p>
+  <p>
+    <a href="https://github.com/naborajs/FudCast/releases"><img alt="Latest Release" src="https://img.shields.io/github/v/release/naborajs/FudCast?label=release&color=1c1c1c"></a>
+    <a href="https://github.com/naborajs/FudCast/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/naborajs/FudCast/total?color=0055ff"></a>
+    <a href="https://github.com/naborajs/FudCast/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/naborajs/FudCast?color=ff6400"></a>
+    <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/naborajs/FudCast?color=1c1c1c"></a>
+  </p>
   <p>Open-source, local-first nutrition & fitness tracker powered by your own <strong>Google Gemini</strong> and <strong>NVIDIA NIM</strong> API keys.</p>
   <p>
     <a href="https://github.com/naborajs/FudCast">Repository</a> ·
