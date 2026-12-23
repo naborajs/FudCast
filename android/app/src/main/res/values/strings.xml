@@ -155,7 +155,7 @@
     <string name="activity_extra_active">Extra Active</string>
     <string name="activity_sedentary_subtitle">Mostly seated at work and home; little or no planned exercise.\nApprox. step guide: under 5,000 steps/day.</string>
     <string name="activity_light_subtitle">Mostly seated; light exercise or casual activity 1–3 days/week.\nApprox. step guide: 5,000–7,499 steps/day.</string>
-    <string name="activity_moderate_subtitle">Regular gym, cardio, climbing, cycling, or sport 3–5 days/week.\nApprox. step guide: 7,500–9,999 steps/day.</string>
+    <string name="activity_moderate_subtitle">Active lifestyle: brisk walking, cycling, sports, home workouts, or gym 3–5 days/week.\nApprox. step guide: 7,500–9,999 steps/day.</string>
     <string name="activity_active_subtitle">Training most days, or a job with substantial standing, movement, or lifting.\nApprox. step guide: 10,000–12,499 steps/day.</string>
     <string name="activity_very_active_subtitle">Hard training 6–7 days/week, endurance training, or demanding physical work.\nApprox. step guide: 12,500–14,999 steps/day.</string>
     <string name="activity_extra_active_subtitle">Competitive/high-volume athlete, twice-daily training, or heavy manual work plus frequent training.\nApprox. step guide: 15,000+ steps/day.</string>
@@ -391,11 +391,15 @@
     <string name="onboarding_ai_hosted_badge">Recommended</string>
     <string name="onboarding_provider_title">Set Up Your AI</string>
     <string name="onboarding_provider_subtitle">Add your own AI provider key — the app stays free.</string>
+    <string name="onboarding_name_title">What should we\ncall you?</string>
+    <string name="onboarding_name_subtitle">So your AI coach and voice assistant can personalize guidance for you — stored locally on this device.</string>
+    <string name="onboarding_name_hint">Your first name (optional)</string>
+    <string name="onboarding_ai_skip_for_now">Skip for now (use local formulas)</string>
     <string name="onboarding_provider_recommended_title">Recommended: Google Gemini &amp; NVIDIA NIM</string>
-    <string name="onboarding_provider_recommended_subtitle">Use Gemini for vision/voice and NVIDIA NIM for fast text &amp; coaching</string>
+    <string name="onboarding_provider_recommended_subtitle">Use your own free-tier Gemini key, NVIDIA NIM, OpenRouter, or any supported provider</string>
     <string name="onboarding_provider_step_1">Create a free key from Google AI Studio or NVIDIA Build</string>
     <string name="onboarding_provider_step_2">Pick a provider below and paste your key</string>
-    <string name="onboarding_provider_footer">Only Google Gemini &amp; NVIDIA NIM are used. Your key stays on this device, encrypted — never sent to our servers.</string>
+    <string name="onboarding_provider_footer">All supported providers work with your own key (Gemini, NVIDIA NIM, OpenRouter, Groq, OpenAI, Claude &amp; more). Your keys stay encrypted on this device.</string>
     <string name="onboarding_provider_get_gemini_key">Get Gemini key</string>
     <string name="onboarding_provider_get_nvidia_key">Get NVIDIA key</string>
     <string name="onboarding_paste_api_key_helper">Paste your %1$s API key in the field above. The hint text is not a key.</string>
@@ -899,7 +903,7 @@
     <string name="settings_maintenance_from_logs">Based on your logs</string>
     <string name="settings_maintenance_starting">Starting estimate</string>
     <string name="settings_activity_count_all">Count all your exercise, not just steps.</string>
-    <string name="settings_trains_outside_app">I work out outside FudCast</string>
+    <string name="settings_trains_outside_app">Hide Workout Diary (I track workouts elsewhere)</string>
     <string name="settings_maintenance_deficit_format">Deficit: %1$,d kcal/day</string>
     <string name="settings_maintenance_deficit_format_kj">Deficit: %1$,d kJ/day</string>
     <string name="settings_maintenance_surplus_format">Surplus: %1$,d kcal/day</string>
@@ -1207,7 +1211,7 @@
     <string name="about_category_help_feedback">Help &amp; Feedback</string>
     <string name="about_category_community">Community</string>
     <string name="about_category_legal">Legal</string>
-    <string name="about_made_by">FudCast · Forked from FudCast (MIT, Apoorv Darshan)</string>
+    <string name="about_made_by">FudCast by Naboraj Sarkar (Nishant) · MIT fork of fud-ai</string>
     <string name="about_with_care">with care, for everyone</string>
     <string name="about_share_message">I\'ve been tracking my meals with FudCast — snap a photo, speak it, or type it, and the AI logs the calories. It\'s free, open source, and your data stays on your device.\n\nSource: https://github.com/naborajs/FudCast</string>
     <string name="about_share_chooser">Share FudCast</string>
@@ -1537,7 +1541,7 @@
     <string name="post_update_product_hunt_body">We just launched. A vote helps more people find FudCast.</string>
     <string name="post_update_product_hunt_not_now">Not now</string>
     <string name="post_update_meet_dev_title">Meet the developer</string>
-    <string name="post_update_meet_dev_greeting">Hi, I\'m Apoorv 👋</string>
+    <string name="post_update_meet_dev_greeting">Hi, I\'m Nishant 👋</string>
     <string name="post_update_meet_dev_body">I build FudCast (FudCast\'s MIT-licensed base) in the open. Come say hi, share feedback, or just follow along — it genuinely helps.</string>
     <string name="post_update_outside_workouts_title">Do you work out outside FudCast?</string>
     <string name="settings_not_medical_title">Not medical advice</string>

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- FudCast Wrapped 2026 (shared/wrapped/README.md): the year-in-review stories and the pop-ups after them. -->
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <string name="wrapped_footer" translatable="false">FudCast Wrapped 2026 · fud-ai.app</string>
+    <string name="wrapped_footer" translatable="false">FudCast Wrapped 2026 · github.com/naborajs/FudCast</string>
     <string name="wrapped_banner_title">Your 2026 Wrapped</string>
     <string name="wrapped_banner_body">Your year on FudCast, one story at a time</string>
     <string name="wrapped_previous">Previous</string>
