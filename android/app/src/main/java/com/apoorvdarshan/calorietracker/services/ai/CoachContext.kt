@@ -54,6 +54,9 @@ object CoachContext {
 
         val lines = mutableListOf<String>()
         lines.add("## User profile")
+        profile.name?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            lines.add("- Name: $it (greet them naturally by name when appropriate)")
+        }
         lines.add("- Sex: ${profile.gender.name.lowercase()}")
         lines.add("- Age: ${profile.age}")
         val heightStr = if (heightMetric) String.format(Locale.US, "%.0f cm", profile.heightCm)
