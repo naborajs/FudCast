@@ -36,29 +36,37 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build APK
+      - name: Build slim release APKs
         working-directory: android
+        env:
+          FUDCAST_TELEMETRY_ANON_KEY: ${{ secrets.FUDCAST_TELEMETRY_ANON_KEY }}
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug -PworkoutVectors=none
+          ./gradlew :app:assembleRelease -PworkoutVectors=none -PabiSplits=true -PsignReleaseWithDebug=true
 
-      - name: Prepare versioned APK artifact
+      - name: Prepare versioned APK artifacts
         id: apk
         run: |
           TAG="${GITHUB_REF_NAME}"
           if [[ "$TAG" != v* ]]; then
             TAG="v0.0.0-manual-${GITHUB_RUN_NUMBER}"
           fi
-          OUT="FudCast-${TAG}.apk"
-          cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT"
-          echo "file=$OUT" >> "$GITHUB_OUTPUT"
+          ARM64_OUT="FudCast-${TAG}-arm64-v8a.apk"
+          ARM32_OUT="FudCast-${TAG}-armeabi-v7a.apk"
+          cp android/app/build/outputs/apk/release/app-arm64-v8a-release.apk "$ARM64_OUT"
+          cp android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk "$ARM32_OUT"
+          echo "arm64=$ARM64_OUT" >> "$GITHUB_OUTPUT"
+          echo "arm32=$ARM32_OUT" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          ls -lh "$ARM64_OUT" "$ARM32_OUT"
 
-      - name: Upload APK artifact
+      - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.apk.outputs.file }}
-          path: ${{ steps.apk.outputs.file }}
+          name: FudCast-${{ steps.apk.outputs.tag }}-apks
+          path: |
+            ${{ steps.apk.outputs.arm64 }}
+            ${{ steps.apk.outputs.arm32 }}
           retention-days: 14
 
       - name: Publish GitHub Release
@@ -68,4 +76,6 @@ jobs:
           tag_name: ${{ steps.apk.outputs.tag }}
           name: FudCast ${{ steps.apk.outputs.tag }}
           generate_release_notes: true
-          files: ${{ steps.apk.outputs.file }}
+          files: |
+            ${{ steps.apk.outputs.arm64 }}
+            ${{ steps.apk.outputs.arm32 }}
