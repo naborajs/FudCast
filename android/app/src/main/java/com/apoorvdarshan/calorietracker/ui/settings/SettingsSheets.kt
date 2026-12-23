@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Female
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LightMode
@@ -310,5 +311,6 @@ internal fun goalIcon(g: WeightGoal): ImageVector = when (g) {
 internal fun appearanceIcon(key: String): ImageVector = when (key) {
     "light" -> Icons.Outlined.LightMode
     "dark", "darkGray" -> Icons.Outlined.DarkMode
+    "nature", "natureDark" -> Icons.Outlined.Eco
     else -> Icons.Outlined.SettingsBrightness
 }
