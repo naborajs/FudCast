@@ -73,6 +73,7 @@ internal fun ProviderStep(
     when (phase) {
         OnboardingAiPhase.CHOICE -> AiChoicePage(
             onSelectByok = vm::selectByokSetup,
+            onSkipForNow = { vm.skipAiForNow() },
             // Hidden when this build has no billing key (the free scans are counted per
             // billing id).
             onSelectHosted = (vm::selectHostedSetup).takeIf { hostedAvailable }
@@ -92,10 +93,20 @@ internal fun ProviderStep(
 // -- Choice -----------------------------------------------------------------------------
 
 @Composable
-private fun AiChoicePage(onSelectByok: () -> Unit, onSelectHosted: (() -> Unit)?) {
+private fun AiChoicePage(
+    onSelectByok: () -> Unit,
+    onSkipForNow: () -> Unit,
+    onSelectHosted: (() -> Unit)?
+) {
     OnboardingPage(
         title = stringResource(R.string.onboarding_ai_choice_title),
-        subtitle = stringResource(R.string.onboarding_ai_choice_subtitle)
+        subtitle = stringResource(R.string.onboarding_ai_choice_subtitle),
+        footer = {
+            OnboardingQuietButton(
+                text = stringResource(R.string.onboarding_ai_skip_for_now),
+                onClick = onSkipForNow
+            )
+        }
     ) {
         // Starting needs no key and no payment: a few free scans, then the plans.
         if (onSelectHosted != null) {
