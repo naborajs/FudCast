@@ -1,5 +1,6 @@
 package com.apoorvdarshan.calorietracker.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -138,7 +139,7 @@ fun FoodResultSheet(
     }
     val state = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { it != SheetValue.Hidden }
+        confirmValueChange = { true }
     )
     var name by rememberSaveable { mutableStateOf(analysis.name) }
     var servingSizeIsKnown by rememberSaveable(analysis) { mutableStateOf(analysis.servingSizeIsKnown) }
@@ -459,12 +460,23 @@ fun FoodResultSheet(
         aiAllergens = analysis.aiAllergens
     )
     var whatIfEntry by rememberSaveable(stateSaver = foodDraftSaver<FoodEntry?>()) { mutableStateOf<FoodEntry?>(null) }
+    BackHandler {
+        when {
+            previewPhotoIndex != null -> previewPhotoIndex = null
+            ingredientEditor != null -> ingredientEditor = null
+            whatIfEntry != null -> whatIfEntry = null
+            showDatePicker -> showDatePicker = false
+            showTimePicker -> showTimePicker = false
+            !isSubmitting -> onDismiss()
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         sheetState = state,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.background,
+        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
     ) {
         SheetReviewToolbar(
             title = stringResource(R.string.sheet_review_food),
