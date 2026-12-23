@@ -732,38 +732,45 @@ internal fun SheetMealCard(
 private fun SheetPickedValue(text: String) =
     Text(text, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = AppColors.Calorie)
 
-/** The meal, with its menu opening under the value and not at the row's left edge. */
+/** Direct tappable meal pills so selecting Breakfast/Lunch/Dinner/Snack never gets swallowed by nested popups. */
 @Composable
 internal fun SheetMealTypeRow(mealType: MealType, onMealTypeChange: (MealType) -> Unit) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    SheetRow(onClick = { expanded = true }) {
-        Text(stringResource(R.string.sheet_meal_type), fontSize = 16.sp, modifier = Modifier.weight(1f))
-        Box {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(
-                    sheetMealIcon(mealType),
-                    contentDescription = null,
-                    tint = AppColors.Calorie,
-                    modifier = Modifier.size(20.dp)
-                )
-                SheetPickedValue(stringResource(mealType.displayNameRes))
-                Icon(
-                    Icons.Filled.UnfoldMore,
-                    contentDescription = null,
-                    tint = AppColors.Calorie,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            SheetGlassDropdownMenu(expanded, onDismissRequest = { expanded = false }, menuWidth = 184.dp) {
-                for (meal in MealType.values()) {
-                    SheetGlassDropdownMenuItem(
-                        label = stringResource(meal.displayNameRes),
-                        leadingIcon = sheetMealIcon(meal),
-                        selected = meal == mealType,
-                        onClick = {
-                            onMealTypeChange(meal)
-                            expanded = false
-                        }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(stringResource(R.string.sheet_meal_type), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            for (meal in MealType.values()) {
+                val selected = meal == mealType
+                val tint = if (selected) AppColors.AccentBlue else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                val fg = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(tint)
+                        .clickable(role = Role.RadioButton) { onMealTypeChange(meal) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        sheetMealIcon(meal),
+                        contentDescription = null,
+                        tint = fg,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        stringResource(meal.displayNameRes),
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = fg
                     )
                 }
             }
@@ -858,11 +865,26 @@ internal fun ServingQuantityCard(
                 Modifier
                     .clip(SheetFieldShape)
                     .background(sheetFill)
-                    .tapToType(focusRequester)
-                    .heightIn(min = 40.dp)
-                    .padding(start = 12.dp, end = if (quantityText.isEmpty()) 12.dp else 0.dp),
+                    .heightIn(min = 40.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val step = if (selectedOption.isGramUnit) 25.0 else 0.5
+                Text(
+                    "−",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .clip(SheetFieldShape)
+                        .clickable {
+                            dismissKeyboard()
+                            val current = ServingAmountExpression.evaluate(quantityFieldValue.text) ?: 1.0
+                            val next = (current - step).coerceAtLeast(if (selectedOption.isGramUnit) 10.0 else 0.25)
+                            updateQuantity(ServingUnitOption.formatQuantity(next))
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
                 BasicTextField(
                     value = quantityFieldValue,
                     onValueChange = { newValue ->
@@ -874,12 +896,12 @@ internal fun ServingQuantityCard(
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.End
+                        textAlign = TextAlign.Center
                     ),
-                    cursorBrush = SolidColor(AppColors.Calorie),
+                    cursorBrush = SolidColor(AppColors.AccentBlue),
                     modifier = Modifier
                         .width(IntrinsicSize.Min)
-                        .widthIn(min = 56.dp, max = 112.dp)
+                        .widthIn(min = 44.dp, max = 96.dp)
                         .focusRequester(focusRequester)
                         .onFocusChanged { state ->
                             if (quantityFocused && !state.isFocused) {
@@ -888,21 +910,22 @@ internal fun ServingQuantityCard(
                             quantityFocused = state.isFocused
                         }
                 )
-                if (quantityText.isNotEmpty()) {
-                    Icon(
-                        Icons.Filled.Cancel,
-                        contentDescription = stringResource(R.string.cd_clear_quantity),
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                updateQuantity("")
-                                focusRequester.requestFocus()
-                            }
-                            .padding(10.dp)
-                            .size(20.dp)
-                    )
-                }
+                Text(
+                    "+",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AppColors.AccentOrange,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .clip(SheetFieldShape)
+                        .clickable {
+                            dismissKeyboard()
+                            val current = ServingAmountExpression.evaluate(quantityFieldValue.text) ?: 1.0
+                            val next = (current + step).coerceAtMost(2000.0)
+                            updateQuantity(ServingUnitOption.formatQuantity(next))
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                )
             }
             Spacer(Modifier.width(10.dp))
             if (pickerOptions.size > 1) {

@@ -8,11 +8,21 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
@@ -23,8 +33,13 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,14 +47,21 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -48,6 +70,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apoorvdarshan.calorietracker.AppContainer
 import com.apoorvdarshan.calorietracker.R
+import com.apoorvdarshan.calorietracker.data.LocalFoodDatabase
 import com.apoorvdarshan.calorietracker.models.MealIngredient
 import com.apoorvdarshan.calorietracker.models.toMealIngredient
 import com.apoorvdarshan.calorietracker.services.ai.AiError
@@ -85,6 +108,7 @@ internal fun IngredientIntakeSection(
     var showVoice by rememberSaveable { mutableStateOf(false) }
     var showBarcode by rememberSaveable { mutableStateOf(false) }
     var showCamera by rememberSaveable { mutableStateOf(false) }
+    var showLocalDb by rememberSaveable { mutableStateOf(false) }
     var savedTab by rememberSaveable { mutableStateOf<SavedTab?>(null) }
 
     LaunchedEffect(intake, lifecycleOwner) {
@@ -159,77 +183,34 @@ internal fun IngredientIntakeSection(
         }
     }
 
-    Box(Modifier.fillMaxWidth()) {
-        MealIngredientsAddRow(onClick = { menuExpanded = true })
-        SheetGlassDropdownMenu(
-            expanded = menuExpanded,
-            onDismissRequest = { menuExpanded = false },
-            menuWidth = 238.dp
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Direct 1-tap frosted action chips avoid flaky nested dropdown popups inside bottom sheets.
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SheetGlassDropdownMenuItem(
-                label = stringResource(R.string.home_menu_camera),
-                leadingIcon = Icons.Filled.CameraAlt
-            ) {
-                menuExpanded = false
-                openCamera()
-            }
-            SheetGlassDropdownMenuItem(
-                label = stringResource(R.string.home_menu_from_photos),
-                leadingIcon = Icons.Filled.PhotoLibrary
-            ) {
-                menuExpanded = false
+            IngredientChip(Icons.Filled.Search, "Search DB", AppColors.AccentBlue) { showLocalDb = true }
+            IngredientChip(Icons.Filled.DriveFileRenameOutline, "Manual", MaterialTheme.colorScheme.onSurface) { onManual() }
+            IngredientChip(Icons.Filled.Edit, "Type / AI", AppColors.AccentOrange) { showText = true }
+            IngredientChip(Icons.Filled.Mic, "Voice", AppColors.AccentOrange) { showVoice = true }
+            IngredientChip(Icons.Filled.CameraAlt, "Camera", AppColors.AccentBlue) { openCamera() }
+            IngredientChip(Icons.Filled.QrCodeScanner, "Barcode", MaterialTheme.colorScheme.onSurface) { openBarcode() }
+            IngredientChip(Icons.Filled.PhotoLibrary, "Photos", MaterialTheme.colorScheme.onSurface) {
                 photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
-            SheetGlassDropdownMenuItem(
-                label = stringResource(R.string.home_menu_barcode),
-                leadingIcon = Icons.Filled.QrCodeScanner
-            ) {
-                menuExpanded = false
-                openBarcode()
-            }
-            SheetGlassDropdownMenuItem(
-                label = stringResource(R.string.home_menu_text_input),
-                leadingIcon = Icons.Filled.Edit
-            ) {
-                menuExpanded = false
-                showText = true
-            }
-            SheetGlassDropdownMenuItem(
-                label = stringResource(R.string.home_menu_voice),
-                leadingIcon = Icons.Filled.Mic
-            ) {
-                menuExpanded = false
-                showVoice = true
-            }
-            SheetGlassDropdownMenuItem(
-                label = stringResource(R.string.home_menu_manual_entry),
-                leadingIcon = Icons.Filled.DriveFileRenameOutline
-            ) {
-                menuExpanded = false
-                onManual()
-            }
-            SheetGlassDropdownMenuItem(
-                label = stringResource(R.string.saved_meals_tab_favorites),
-                leadingIcon = Icons.Filled.Favorite
-            ) {
-                menuExpanded = false
-                savedTab = SavedTab.FAVORITES
-            }
-            SheetGlassDropdownMenuItem(
-                label = stringResource(R.string.saved_meals_tab_frequent),
-                leadingIcon = Icons.Filled.Repeat
-            ) {
-                menuExpanded = false
-                savedTab = SavedTab.FREQUENT
-            }
-            SheetGlassDropdownMenuItem(
-                label = stringResource(R.string.saved_meals_tab_recents),
-                leadingIcon = Icons.Filled.History
-            ) {
-                menuExpanded = false
-                savedTab = SavedTab.RECENTS
-            }
+            IngredientChip(Icons.Filled.History, "Recents", MaterialTheme.colorScheme.onSurface) { savedTab = SavedTab.RECENTS }
         }
+    }
+
+    if (showLocalDb) {
+        LocalIngredientSearchDialog(
+            onPick = { ingredient ->
+                showLocalDb = false
+                onIngredient(ingredient)
+            },
+            onDismiss = { showLocalDb = false }
+        )
     }
 
     if (intakeState.busy) {
@@ -332,6 +313,74 @@ private fun IngredientTextDialog(onDismiss: () -> Unit, onSubmit: (String) -> Un
             onClick = { if (input.isNotBlank()) onSubmit(input.trim()) },
             enabled = input.isNotBlank()
         )
+        SheetCancelButton(onDismiss, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun IngredientChip(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
+private fun LocalIngredientSearchDialog(
+    onPick: (MealIngredient) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ctx = LocalContext.current
+    val allItems = remember(ctx) { LocalFoodDatabase.load(ctx) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val results = remember(allItems, query) { LocalFoodDatabase.search(allItems, query, limit = 40) }
+
+    FudGlassDialog(onDismissRequest = onDismiss) {
+        Text("Indian Food & Ingredient DB", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text("Search chapati, dal, paneer, ghee, egg…", fontSize = 13.sp) },
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = AppColors.AccentBlue,
+                cursorColor = AppColors.AccentBlue
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+            items(results, key = { it.name }) { item ->
+                val sample = item.toIngredient()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPick(sample) }
+                        .padding(vertical = 10.dp, horizontal = 4.dp)
+                ) {
+                    Text(item.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${item.servingLabel} (${item.servingGrams.toInt()}g) · ${sample.calories} kcal · P ${sample.protein}g · C ${sample.carbs}g · F ${sample.fat}g",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+            }
+        }
         SheetCancelButton(onDismiss, Modifier.fillMaxWidth())
     }
 }
