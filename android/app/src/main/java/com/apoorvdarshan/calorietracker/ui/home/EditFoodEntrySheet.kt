@@ -170,16 +170,6 @@ fun EditFoodEntrySheet(
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
-    BackHandler {
-        when {
-            previewPhotoIndex != null -> previewPhotoIndex = null
-            ingredientEditor != null -> ingredientEditor = null
-            showDatePicker -> showDatePicker = false
-            showTimePicker -> showTimePicker = false
-            showDeleteConfirmation -> showDeleteConfirmation = false
-            !isReprocessing -> onDismiss()
-        }
-    }
     val context = LocalContext.current
     val reprocessingFailed = stringResource(R.string.edit_reprocessing_failed)
     val focusManager = LocalFocusManager.current
@@ -337,11 +327,23 @@ fun EditFoodEntrySheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isReprocessing) onDismiss() },
         sheetState = state,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = MaterialTheme.colorScheme.background,
+        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
     ) {
+        // Inside ModalBottomSheet so the modal window's OnBackPressedDispatcher routes Back here first.
+        BackHandler {
+            when {
+                previewPhotoIndex != null -> previewPhotoIndex = null
+                ingredientEditor != null -> ingredientEditor = null
+                showDatePicker -> showDatePicker = false
+                showTimePicker -> showTimePicker = false
+                showDeleteConfirmation -> showDeleteConfirmation = false
+                !isReprocessing -> onDismiss()
+            }
+        }
         // While the note differs from what's saved, the primary button becomes
         // "Reprocess"; once reprocessed (or unchanged) it reverts to "Save".
         val noteChanged = noteText.trim() != (currentBaseEntry.customNote ?: "")
