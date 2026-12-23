@@ -182,15 +182,19 @@ enum class AIProvider {
     companion object {
         const val DEFAULT_REQUEST_TIMEOUT_SECONDS = 180
 
-        /** Providers exposed and routed by FudCast. */
+        /** Primary recommended providers surfaced first in FudCast. */
         val fudCastProviders: List<AIProvider> = listOf(GEMINI, NVIDIA)
 
+        /** All supported providers, keeping Gemini & NVIDIA NIM first. */
+        val allProvidersOrdered: List<AIProvider> =
+            fudCastProviders + entries.filterNot { it in fudCastProviders }
+
         val visionProviders: List<AIProvider>
-            get() = fudCastProviders.filter { it.supportsVision }
+            get() = allProvidersOrdered.filter { it.supportsVision }
         val remoteVisionProviders: List<AIProvider>
             get() = visionProviders.filter { it.localModelId == null }
         val textProviders: List<AIProvider>
-            get() = fudCastProviders.filter { it.textModels.isNotEmpty() || it.requiresCustomModelName }
+            get() = allProvidersOrdered.filter { it.textModels.isNotEmpty() || it.requiresCustomModelName }
         val remoteTextProviders: List<AIProvider>
             get() = textProviders.filter { it.localModelId == null }
 
