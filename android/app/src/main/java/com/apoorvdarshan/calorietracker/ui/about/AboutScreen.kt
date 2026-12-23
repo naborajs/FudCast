@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,6 +76,8 @@ import com.apoorvdarshan.calorietracker.services.hosted.BillingManager
 import com.apoorvdarshan.calorietracker.services.hosted.PurchaseOutcome
 import com.apoorvdarshan.calorietracker.services.update.AndroidUpdateChecker
 import com.apoorvdarshan.calorietracker.services.update.AndroidUpdateState
+import com.apoorvdarshan.calorietracker.services.update.InAppApkUpdater
+import com.apoorvdarshan.calorietracker.services.update.InAppUpdateState
 import com.apoorvdarshan.calorietracker.ui.components.AppLayout
 import com.apoorvdarshan.calorietracker.ui.components.AppStatusTag
 import com.apoorvdarshan.calorietracker.ui.components.FudGlassDialog
@@ -200,11 +203,16 @@ fun AboutSettingsRows(category: AboutSettingsCategory, billing: BillingManager? 
     Column(Modifier.fillMaxWidth()) {
         when (category) {
             AboutSettingsCategory.APP_UPDATES -> {
+                val updaterState by InAppApkUpdater.state.collectAsState()
                 UpdateRow(
                     state = updateState,
                     currentVersion = currentVersion,
+                    updaterState = updaterState,
                     onRefresh = ::refreshUpdateState,
-                    onOpenStore = ::openPlayStore
+                    onStartInAppUpdate = { info -> InAppApkUpdater.startOrResumeUpdate(ctx, info, scope) },
+                    onCancelDownload = { InAppApkUpdater.cancelDownload() },
+                    onAllowInstallPermission = { InAppApkUpdater.openInstallPermissionSettings(ctx) },
+                    onOpenStore = { url -> AndroidUpdateChecker.openPlayStore(ctx, url) }
                 )
                 SettingsDivider()
                 AboutRow(Icons.Filled.Code, stringResource(R.string.about_open_source)) {
@@ -447,41 +455,79 @@ private fun openPlayStore(context: Context) = AndroidUpdateChecker.openPlayStore
 internal fun UpdateRow(
     state: AndroidUpdateState,
     currentVersion: String,
+    updaterState: InAppUpdateState = InAppUpdateState.Idle,
     onRefresh: () -> Unit,
-    onOpenStore: () -> Unit
+    onStartInAppUpdate: (AndroidUpdateState.Available) -> Unit = {},
+    onCancelDownload: () -> Unit = {},
+    onAllowInstallPermission: () -> Unit = {},
+    onOpenStore: (String?) -> Unit
 ) {
     when (state) {
         AndroidUpdateState.Checking -> SettingRow(
             stringResource(R.string.about_update_checking), "", Icons.Filled.Sync, busy = true, onClick = {}
         )
-        is AndroidUpdateState.Available -> SettingRow(
-            stringResource(R.string.about_update_available), "",
-            leadingContent = {
-                Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = AppColors.Calorie, modifier = Modifier.size(22.dp))
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(AppColors.Calorie))
-                }
-            },
-            subtitle = stringResource(
-                R.string.about_update_details_format,
-                state.current,
-                state.latestBuild?.let { stringResource(R.string.about_update_build, it) } ?: state.latest
-            ),
-            trailing = {
-                Text(
-                    stringResource(R.string.about_update_action),
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = AppColors.OnCalorie,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(AppColors.Calorie)
-                        .padding(horizontal = 14.dp, vertical = 7.dp)
+        is AndroidUpdateState.Available -> {
+            val dl = updaterState as? InAppUpdateState.Downloading
+            val needsPerm = updaterState is InAppUpdateState.NeedsPermission
+            val ready = updaterState is InAppUpdateState.ReadyToInstall
+            val failed = updaterState as? InAppUpdateState.Failed
+            val actionText = when {
+                dl != null -> "Cancel"
+                needsPerm -> "Allow"
+                ready -> "Install"
+                failed != null -> "Retry"
+                else -> stringResource(R.string.about_update_action)
+            }
+            val subtitleText = when {
+                dl != null && dl.percent >= 0 ->
+                    "Downloading ${dl.percent}% · ${InAppApkUpdater.formatBytesMb(dl.downloadedBytes)} / ${InAppApkUpdater.formatBytesMb(dl.totalBytes)}"
+                dl != null -> "Downloading ${InAppApkUpdater.formatBytesMb(dl.downloadedBytes)}…"
+                needsPerm -> "Allow install permission or download from GitHub"
+                ready -> "Downloaded v${state.latest} · ready to install"
+                failed != null -> failed.message
+                else -> stringResource(
+                    R.string.about_update_details_format,
+                    state.current,
+                    state.latestBuild?.let { stringResource(R.string.about_update_build, it) } ?: state.latest
                 )
-            },
-            onClick = onOpenStore
-        )
+            }
+            SettingRow(
+                stringResource(R.string.about_update_available), "",
+                leadingContent = {
+                    Icon(Icons.Filled.SystemUpdate, contentDescription = null, tint = AppColors.Calorie, modifier = Modifier.size(22.dp))
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(AppColors.AccentOrange))
+                    }
+                },
+                subtitle = subtitleText,
+                trailing = {
+                    Text(
+                        actionText,
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AppColors.OnCalorie,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(AppColors.Calorie)
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                },
+                onClick = {
+                    when {
+                        dl != null -> onCancelDownload()
+                        needsPerm -> onAllowInstallPermission()
+                        else -> onStartInAppUpdate(state)
+                    }
+                }
+            )
+            if (needsPerm || failed != null) {
+                SettingsDivider()
+                AboutRow(Icons.Filled.Code, "Get APK from GitHub Releases") {
+                    onOpenStore(state.releasePageUrl)
+                }
+            }
+        }
         is AndroidUpdateState.Failed -> SettingRow(
             stringResource(R.string.about_check_updates), "", Icons.Filled.Sync,
             subtitle = stringResource(R.string.about_version_format, state.current),
