@@ -849,6 +849,17 @@ DisposableEffect(lifecycleOwner, vm) {
                     }
                 }
             }
+
+            item(key = "home-year-progress") {
+                val zone = remember { ZoneId.systemDefault() }
+                val loggedDates = remember(allEntries) {
+                    allEntries.map { it.timestamp.atZone(zone).toLocalDate() }.toSet()
+                }
+                HomeYearProgressCard(
+                    loggedDates = loggedDates,
+                    modifier = Modifier.padding(horizontal = AppLayout.SideMargin, vertical = 14.dp)
+                )
+            }
         }
 
         if (!selectionMode) {
