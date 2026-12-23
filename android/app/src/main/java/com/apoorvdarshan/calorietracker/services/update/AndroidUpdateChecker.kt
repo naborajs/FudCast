@@ -6,20 +6,26 @@ import android.content.Intent
 import android.net.Uri
 import com.apoorvdarshan.calorietracker.MainActivity
 import com.apoorvdarshan.calorietracker.R
-import com.google.android.gms.tasks.Task
-import com.google.android.play.core.appupdate.AppUpdateManagerFactory
-import com.google.android.play.core.install.model.UpdateAvailability
+import com.apoorvdarshan.calorietracker.services.SecureHttpClient
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
 sealed class AndroidUpdateState {
     object Idle : AndroidUpdateState()
     object Checking : AndroidUpdateState()
     data class UpToDate(val current: String, val latest: String?) : AndroidUpdateState()
-    /** [latest] is stored to avoid repeat notices, so it stays English; screens show [latestBuild] when Play gives one. */
-    data class Available(val current: String, val latest: String, val latestBuild: Int? = null) : AndroidUpdateState()
+    data class Available(
+        val current: String,
+        val latest: String,
+        val latestBuild: Int? = null,
+        val downloadUrl: String? = null,
+        val releaseNotes: String? = null
+    ) : AndroidUpdateState()
     data class Failed(val current: String) : AndroidUpdateState()
 
     val isUpdateAvailable: Boolean get() = this is Available
@@ -30,27 +36,28 @@ sealed class AndroidUpdateState {
 }
 
 object AndroidUpdateChecker {
-    const val RELEASE_PACKAGE_NAME = "com.apoorvdarshan.calorietracker"
-    const val ACTION_OPEN_PLAY_STORE =
-        "com.apoorvdarshan.calorietracker.action.OPEN_PLAY_STORE"
-    const val PLAY_STORE_WEB_URL =
-        "https://play.google.com/store/apps/details?id=$RELEASE_PACKAGE_NAME"
-    const val PLAY_STORE_MARKET_URL = "market://details?id=$RELEASE_PACKAGE_NAME"
+    const val RELEASE_PACKAGE_NAME = "com.naborajs.fudcast"
+    const val ACTION_OPEN_PLAY_STORE = "com.naborajs.fudcast.action.OPEN_UPDATE"
+    const val GITHUB_REPO = "naborajs/FudCast"
+    const val GITHUB_RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
+    const val GITHUB_RELEASES_PAGE_URL = "https://github.com/$GITHUB_REPO/releases/latest"
+    const val PLAY_STORE_WEB_URL = GITHUB_RELEASES_PAGE_URL
+    const val PLAY_STORE_MARKET_URL = GITHUB_RELEASES_PAGE_URL
 
-    /** Opens the Play listing (market:// with https fallback), same as About → Update. */
-    fun openPlayStore(context: Context) {
-        val marketIntent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse(PLAY_STORE_MARKET_URL)
-        ).apply {
-            setPackage("com.android.vending")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+    private val httpClient: OkHttpClient by lazy {
+        SecureHttpClient.builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .build()
+    }
+
+    /** Opens the direct APK download or latest GitHub Release page in the user's browser. */
+    fun openPlayStore(context: Context, urlOverride: String? = null) {
+        val target = urlOverride?.takeIf { it.startsWith("https://") } ?: GITHUB_RELEASES_PAGE_URL
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(target)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(marketIntent) }.onFailure {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_STORE_WEB_URL))
-            )
-        }
+        runCatching { context.startActivity(intent) }
     }
 
     /** Explicit activity PendingIntent so update notifications stay non-implicit. */
@@ -75,27 +82,25 @@ object AndroidUpdateChecker {
             ?.ifBlank { null }
             ?: context.getString(R.string.about_version_unknown)
 
-    suspend fun check(context: Context, current: String): AndroidUpdateState {
-        if (context.packageName != RELEASE_PACKAGE_NAME) {
-            return AndroidUpdateState.UpToDate(current = current, latest = null)
-        }
-        return try {
-            val info = AppUpdateManagerFactory.create(context).appUpdateInfo.awaitTask()
-            when (info.updateAvailability()) {
-                UpdateAvailability.UPDATE_AVAILABLE,
-                UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS ->
-                    // We open the listing, not an in-app flexible/immediate update flow.
-                    {
-                    val build = info.availableVersionCode().takeIf { it > 0 }
-                    AndroidUpdateState.Available(
-                        current = current,
-                        latest = build?.let { "build $it" } ?: "Google Play",
-                        latestBuild = build
-                    )
+    /** Checks GitHub Releases directly so sideloaded & open-source users get auto-update notices. */
+    suspend fun check(context: Context, current: String): AndroidUpdateState = withContext(Dispatchers.IO) {
+        try {
+            val request = Request.Builder()
+                .url(GITHUB_RELEASES_API_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "FudCast-Android/$current (+https://github.com/$GITHUB_REPO)")
+                .get()
+                .build()
+            httpClient.newCall(request).execute().use { response ->
+                if (response.code == 404) {
+                    // Repo has no published GitHub Release yet — cleanly up to date.
+                    return@withContext AndroidUpdateState.UpToDate(current = current, latest = current)
                 }
-                UpdateAvailability.UPDATE_NOT_AVAILABLE ->
-                    AndroidUpdateState.UpToDate(current = current, latest = current)
-                else -> AndroidUpdateState.Failed(current)
+                if (!response.isSuccessful) {
+                    return@withContext AndroidUpdateState.Failed(current)
+                }
+                val body = response.body.string()
+                parseGitHubRelease(body, current)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -104,18 +109,54 @@ object AndroidUpdateChecker {
         }
     }
 
-    private suspend fun <T> Task<T>.awaitTask(): T =
-        suspendCancellableCoroutine { continuation ->
-            addOnSuccessListener { result ->
-                if (continuation.isActive) continuation.resume(result)
+    /** Pure JVM parser for testing without network. */
+    internal fun parseGitHubRelease(jsonText: String, currentVersion: String): AndroidUpdateState {
+        return try {
+            val obj = JSONObject(jsonText)
+            val rawTag = obj.optString("tag_name").trim()
+            if (rawTag.isEmpty()) return AndroidUpdateState.UpToDate(currentVersion, currentVersion)
+            val cleanLatest = rawTag.removePrefix("v").removePrefix("V").substringBefore("-")
+            if (!isNewerVersion(cleanLatest, currentVersion)) {
+                return AndroidUpdateState.UpToDate(currentVersion, cleanLatest)
             }
-            addOnFailureListener { error ->
-                if (continuation.isActive) continuation.resumeWithException(error)
-            }
-            addOnCanceledListener {
-                if (continuation.isActive) {
-                    continuation.cancel(CancellationException("Play update check was cancelled"))
+            val htmlUrl = obj.optString("html_url").takeIf { it.startsWith("https://") }
+                ?: GITHUB_RELEASES_PAGE_URL
+            val notes = obj.optString("body").trim().take(500).takeIf { it.isNotEmpty() }
+            var apkUrl: String? = null
+            val assets = obj.optJSONArray("assets")
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val name = asset.optString("name").lowercase()
+                    val url = asset.optString("browser_download_url")
+                    if (name.endsWith(".apk") && url.startsWith("https://")) {
+                        apkUrl = url
+                        break
+                    }
                 }
             }
+            AndroidUpdateState.Available(
+                current = currentVersion,
+                latest = cleanLatest,
+                downloadUrl = apkUrl ?: htmlUrl,
+                releaseNotes = notes
+            )
+        } catch (_: Exception) {
+            AndroidUpdateState.Failed(currentVersion)
+        }
+    }
+
+    /** Returns true when semantic version [latest] is strictly newer than [current]. */
+    internal fun isNewerVersion(latest: String, current: String): Boolean {
+        val lParts = latest.removePrefix("v").removePrefix("V").substringBefore("-").split('.').mapNotNull { it.toIntOrNull() }
+        val cParts = current.removePrefix("v").removePrefix("V").substringBefore("-").split('.').mapNotNull { it.toIntOrNull() }
+        if (lParts.isEmpty() || cParts.isEmpty()) return false
+        val maxLen = maxOf(lParts.size, cParts.size)
+        for (i in 0 until maxLen) {
+            val l = lParts.getOrElse(i) { 0 }
+            val c = cParts.getOrElse(i) { 0 }
+            if (l != c) return l > c
+        }
+        return false
     }
 }
