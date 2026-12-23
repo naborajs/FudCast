@@ -849,6 +849,25 @@ DisposableEffect(lifecycleOwner, vm) {
                     }
                 }
             }
+
+            item(key = "home-year-progress") {
+                val zone = remember { ZoneId.systemDefault() }
+                val loggedDates = remember(allEntries) {
+                    allEntries.map { it.timestamp.atZone(zone).toLocalDate() }.toSet()
+                }
+                val workoutSessions by container.workoutRepository.completedSessions.collectAsState(initial = emptyList())
+                val weights by container.weightRepository.entries.collectAsState(initial = emptyList())
+                val bodyFats by container.bodyFatRepository.entries.collectAsState(initial = emptyList())
+                HomeYearProgressCard(
+                    loggedDates = loggedDates,
+                    allEntries = allEntries,
+                    workoutSessions = workoutSessions,
+                    weights = weights,
+                    bodyFats = bodyFats,
+                    weightMetric = ui.weightMetric,
+                    modifier = Modifier.padding(horizontal = AppLayout.SideMargin, vertical = 14.dp)
+                )
+            }
         }
 
         if (!selectionMode) {
