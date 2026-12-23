@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Never send private transformation photos, encrypted API-key wrappers,
+         or ephemeral quota counters to Android cloud Auto Backup. -->
+    <exclude domain="file" path="body_progress_photos" />
+    <exclude domain="sharedpref" path="fudcast_body_photos.xml" />
+    <exclude domain="sharedpref" path="fudcast_ai_quota.xml" />
+    <exclude domain="sharedpref" path="fudai_secure_keys.xml" />
+</full-backup-content>

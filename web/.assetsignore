@@ -1,0 +1,20 @@
+# Do not publish Worker source / build tooling as static site assets.
+*.ts
+*.tsx
+*.mjs
+*.mts
+*.map
+*.md
+package.json
+package-lock.json
+tsconfig.json
+vitest.config.*
+wrangler.toml
+worker-configuration.d.ts
+worker-secrets.d.ts
+node_modules/
+.wrangler/
+tests/
+scripts/
+content/
+migrations/

@@ -1,0 +1,158 @@
+package com.apoorvdarshan.calorietracker.ui.home
+
+import com.apoorvdarshan.calorietracker.ui.components.GlassSegmentedControl
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextField
+import com.apoorvdarshan.calorietracker.ui.components.AppLayout
+import com.apoorvdarshan.calorietracker.ui.components.AppPrimaryButton
+import com.apoorvdarshan.calorietracker.ui.components.AppSecondaryButton
+import com.apoorvdarshan.calorietracker.ui.components.AppSectionTitle
+import com.apoorvdarshan.calorietracker.R
+import com.apoorvdarshan.calorietracker.models.OutdoorActivitySettings
+import com.apoorvdarshan.calorietracker.models.WorkoutIntensity
+import com.apoorvdarshan.calorietracker.ui.workouts.WorkoutFieldShape
+import com.apoorvdarshan.calorietracker.ui.workouts.labelRes
+import com.apoorvdarshan.calorietracker.ui.workouts.workoutFieldColors
+
+enum class OutdoorActivityKind {
+    WALKING,
+    RUNNING
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OutdoorActivityDurationSheet(
+    activity: OutdoorActivityKind,
+    onDismiss: () -> Unit,
+    onLog: (minutes: Int, intensity: WorkoutIntensity) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var customMinutes by remember { mutableStateOf("") }
+    var intensity by remember { mutableStateOf(WorkoutIntensity.MODERATE) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    val parsedMinutes = customMinutes.toIntOrNull()?.takeIf { it in 1..600 }
+
+    fun submit(minutes: Int) {
+        if (isSubmitting) return
+        isSubmitting = true
+        onLog(minutes, intensity)
+        onDismiss()
+    }
+
+    val title = when (activity) {
+        OutdoorActivityKind.WALKING -> stringResource(R.string.outdoor_activity_walking)
+        OutdoorActivityKind.RUNNING -> stringResource(R.string.outdoor_activity_running)
+    }
+    val icon: ImageVector = when (activity) {
+        OutdoorActivityKind.WALKING -> Icons.AutoMirrored.Outlined.DirectionsWalk
+        OutdoorActivityKind.RUNNING -> Icons.AutoMirrored.Filled.DirectionsRun
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.background
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = AppLayout.SideMargin, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+                Spacer(Modifier.weight(1f))
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.padding(horizontal = 31.dp))
+            }
+
+            // Chosen before the duration because the presets log immediately.
+            AppSectionTitle(stringResource(R.string.workout_effort))
+            GlassSegmentedControl(
+                options = WorkoutIntensity.entries,
+                selected = intensity,
+                label = { stringResource(it.labelRes) },
+                onSelect = { intensity = it },
+                enabled = !isSubmitting
+            )
+
+            AppSectionTitle(stringResource(R.string.outdoor_activity_how_long))
+
+            OutdoorActivitySettings.durationPresets.chunked(2).forEach { rowPresets ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    rowPresets.forEach { minutes ->
+                        AppSecondaryButton(
+                            stringResource(R.string.outdoor_activity_minutes, minutes),
+                            onClick = { submit(minutes) },
+                            modifier = Modifier.weight(1f),
+                            enabled = !isSubmitting
+                        )
+                    }
+                    if (rowPresets.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+
+            TextField(
+                value = customMinutes,
+                onValueChange = { value ->
+                    customMinutes = value.filter { it.isDigit() }.take(3)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.outdoor_activity_custom_minutes)) },
+                shape = WorkoutFieldShape,
+                colors = workoutFieldColors(),
+                suffix = { Text(stringResource(R.string.outdoor_activity_min_suffix)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            )
+
+            AppPrimaryButton(
+                stringResource(R.string.outdoor_activity_log, title),
+                onClick = { parsedMinutes?.let(::submit) },
+                enabled = parsedMinutes != null && !isSubmitting,
+                icon = icon
+            )
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}

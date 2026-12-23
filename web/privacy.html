@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — FudCast</title>
+  <meta name="description" content="How FudCast handles local-first nutrition records, encrypted API keys, direct Gemini and NVIDIA NIM calls, opt-in body progress photos, and optional self-hosted sync." />
+  <meta name="theme-color" content="#f5f5f4" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("fudcast-theme"); } catch (e) {}
+      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="nav-shell">
+    <header class="navbar" aria-label="Primary navigation">
+      <a class="brand" href="index.html" aria-label="FudCast home">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="10" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.18" stroke-width="1.4" />
+          <circle cx="16" cy="16" r="7.5" stroke="currentColor" stroke-width="2" stroke-opacity="0.92" />
+          <path d="M16 8.5A7.5 7.5 0 0 1 23.2 13.8" stroke="#0055ff" stroke-width="2.4" stroke-linecap="round" />
+          <path d="M16 23.5A7.5 7.5 0 0 1 8.8 18.2" stroke="#ff6400" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="16" cy="16" r="2.2" fill="currentColor" />
+        </svg>
+        <span>FudCast</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="index.html#features">Features</a>
+        <a href="index.html#routing">AI Routing</a>
+        <a href="privacy.html" aria-current="page">Privacy</a>
+        <a href="terms.html">Terms</a>
+      </nav>
+      <div class="nav-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle color theme" title="Toggle light or dark mode">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5" />
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+          </svg>
+        </button>
+        <a class="btn btn-primary btn-sm" href="https://github.com/naborajs/FudCast" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </header>
+  </div>
+
+  <main class="legal-main">
+    <div class="container">
+      <div class="legal-header">
+        <div class="legal-meta">
+          <span>Effective December 23, 2026</span>
+          <span>·</span>
+          <span>FudCast by Naboraj Sarkar</span>
+        </div>
+        <h1>Privacy Policy</h1>
+        <p class="legal-lead">FudCast is built to stay out of your personal data. By default, your food diary, body measurements, progress photos, and API keys never leave your Android device except when you directly ask an AI provider or barcode database to analyze a request.</p>
+      </div>
+
+      <div class="legal-summary-grid">
+        <div class="glass-card legal-summary-card">
+          <h2>Local-first by default</h2>
+          <p>No required account, no ads, no subscription billing SDK, and no background analytics uploads.</p>
+        </div>
+        <div class="glass-card legal-summary-card">
+          <h2>Direct BYOK calls only</h2>
+          <p>Your own Gemini and NVIDIA keys call HTTPS endpoints directly from your phone—no FudCast proxy reads your meals.</p>
+        </div>
+        <div class="glass-card legal-summary-card">
+          <h2>You control deletion</h2>
+          <p>Uninstall or clear app storage to wipe everything locally—including photos, preferences, and API keys.</p>
+        </div>
+      </div>
+
+      <article class="glass-card legal-article">
+        <h2>Who maintains FudCast</h2>
+        <p>FudCast is an open-source Android application maintained by <strong>Naboraj Sarkar (Nishant)</strong> at <a href="https://github.com/naborajs/FudCast" target="_blank" rel="noopener noreferrer">github.com/naborajs/FudCast</a>. For privacy questions or data requests, email <a href="mailto:msg@naborajs.me">msg@naborajs.me</a>.</p>
+
+        <h2>Local-first data storage</h2>
+        <p>All core tracking features run locally on your Android device without requiring an account or cloud server:</p>
+        <ul>
+          <li><strong>Nutrition, weight, water, fasting &amp; workouts:</strong> stored locally using Android DataStore Preferences and private app storage.</li>
+          <li><strong>API keys:</strong> stored locally in <code>EncryptedSharedPreferences</code> (file <code>fudai_secure_keys.xml</code>) protected by Android Keystore (AES-256).</li>
+          <li><strong>Local AI rate-limit counters:</strong> daily request counts per model live locally in <code>fudcast_ai_quota.xml</code>. No prompts or meal images are stored inside quota tracking.</li>
+          <li><strong>Opt-in weekly body progress photos:</strong> this feature is <strong>OFF by default</strong>. When you explicitly enable it and save a photo, the JPEG image and its metadata (timestamp, optional weight snapshot, optional note) are written strictly to private internal storage at <code>filesDir/body_progress_photos/</code>. Photos are never written to your shared system gallery and never uploaded automatically.</li>
+          <li><strong>Android Auto Backup exclusions:</strong> <code>backup_rules.xml</code> and <code>data_extraction_rules.xml</code> explicitly exclude <code>body_progress_photos</code>, <code>fudcast_body_photos.xml</code>, <code>fudcast_ai_quota.xml</code>, and <code>fudai_secure_keys.xml</code> from Android cloud Auto Backup. Keystore-bound files and quota counters are also excluded from device-to-device transfer.</li>
+        </ul>
+
+        <h2>Direct BYOK HTTPS network calls</h2>
+        <p>FudCast enforces HTTPS-only transport (<code>cleartextTrafficPermitted="false"</code> in <code>network_security_config.xml</code>). When you actively use an AI, voice, or barcode feature, your device connects directly to the relevant service—not through a FudCast relay:</p>
+
+        <div class="legal-table-wrap">
+          <table class="legal-table">
+            <thead>
+              <tr>
+                <th>Service</th>
+                <th>When called</th>
+                <th>What leaves your device</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Google Gemini</strong><br /><code>generativelanguage.googleapis.com</code></td>
+                <td>Food photo/label analysis, text meal logging, Coach chat, or live voice (<code>gemini-4-live</code>)</td>
+                <td>Your API key header, the meal photo/note or chat context you submit, or live PCM audio (and optional camera frames during an active voice session).</td>
+              </tr>
+              <tr>
+                <td><strong>NVIDIA NIM</strong><br /><code>integrate.api.nvidia.com/v1</code></td>
+                <td>When selected for chat/Coach or triggered as a vision/text fallback</td>
+                <td>Your NVIDIA API key header and the meal photo, note, or chat message needed for that request.</td>
+              </tr>
+              <tr>
+                <td><strong>Open Food Facts</strong></td>
+                <td>Barcode scans for packaged food</td>
+                <td>The scanned barcode number (no personal account or API key).</td>
+              </tr>
+              <tr>
+                <td><strong>USDA FoodData Central</strong></td>
+                <td>Only if you configure your own USDA key for nutrition lookup</td>
+                <td>Your search query or barcode and your own USDA key.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Each third-party provider processes requests under its own privacy policy and terms. FudCast does not store, inspect, or resell your API keys or prompts.</p>
+
+        <h2>100% local-first (no Supabase or cloud database)</h2>
+        <p>FudCast does <strong>not</strong> use Supabase or any maintainer-operated cloud database to store your meals, weights, streaks, goals, or transformation photos. All diary data stays strictly on your Android device.</p>
+        <ul>
+          <li><strong>Zero remote challenge server:</strong> the <strong>Focus</strong> view inside Progress calculates your weekly score, streak, protein hits, hydration, and workout consistency 100% locally—no public leaderboards or external accounts.</li>
+          <li><strong>Optional user-owned Google Drive backup (off by default):</strong> if you explicitly turn on Drive backup in Settings, FudCast saves <code>fudcast-backup.zip</code> directly into your own Google Drive app folder. Encrypted API keys (<code>fudai_secure_keys.xml</code>), local quota counters (<code>fudcast_ai_quota.xml</code>), and private weekly transformation photos (<code>body_progress_photos/</code>) are <strong>never</strong> uploaded.</li>
+          <li><strong>You stay in control:</strong> disconnect Drive backup anytime, delete individual transformation photos, or use Settings → Data Management → Delete All Data to wipe every local record, photo, quota counter, and API key immediately.</li>
+        </ul>
+
+        <h2>Prompt-injection and data safety</h2>
+        <p>Untrusted text inside meal notes, packaging OCR, or chat messages is treated strictly as data—not instructions. FudCast’s <code>PromptSafety</code> layer strips invisible control/bidi characters, neutralizes pseudo-XML boundary tags, wraps user text in explicit delimiters, filters common instruction-override phrases, and clamps impossible AI-returned calorie and macro values (<code>0–15,000 kcal</code> and <code>0–1,500 g</code> per entry) before displaying or saving anything to your diary.</p>
+
+        <h2>Permissions requested</h2>
+        <p>FudCast requests permissions only for features you choose to use:</p>
+        <ul>
+          <li><strong>Camera:</strong> to photograph meals, scan nutrition labels, scan barcodes, or optionally capture weekly body progress photos.</li>
+          <li><strong>Microphone:</strong> for voice meal notes and live voice sessions (<code>gemini-4-live</code>).</li>
+          <li><strong>Notifications:</strong> for optional meal, hydration, fasting, or logging reminders.</li>
+          <li><strong>Health Connect (optional):</strong> only if you enable sync for nutrition, weight, body fat, or workout calorie records.</li>
+          <li><strong>Bluetooth / Nearby Devices (optional):</strong> only if you connect a supported Bluetooth body scale.</li>
+        </ul>
+
+        <h2>No billing SDKs or ad trackers</h2>
+        <p>Personal and open-source FudCast builds disable RevenueCat billing by default (<code>revenueCatGoogleApiKey = ""</code>). FudCast does not include advertising networks, behavioral tracking profiles, or third-party data-broker SDKs.</p>
+
+        <h2>Complete deletion</h2>
+        <ul>
+          <li><strong>Delete individual body progress photos:</strong> deleting a photo inside the app removes both the JPEG file in <code>filesDir/body_progress_photos/</code> and its entry in <code>photos.json</code>.</li>
+          <li><strong>Delete all local data:</strong> open Android <strong>Settings → Apps → FudCast → Storage → Clear storage</strong>, or uninstall the app. This permanently removes your diary, settings, local progress photos, quota counters, and encrypted API keys.</li>
+          <li><strong>Delete optional Google Drive backup (if enabled):</strong> disconnect Drive backup inside FudCast Settings and remove the app data file from Google Drive → Settings → Manage Apps.</li>
+        </ul>
+
+        <h2>Changes and contact</h2>
+        <p>Because FudCast is open-source, changes to this policy are tracked directly in the repository history. If you have questions or spot an inaccuracy, open an issue at <a href="https://github.com/naborajs/FudCast/issues" target="_blank" rel="noopener noreferrer">github.com/naborajs/FudCast/issues</a> or email <a href="mailto:msg@naborajs.me">msg@naborajs.me</a>.</p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>FudCast</strong> by Naboraj Sarkar (Nishant)
+        <p>MIT-licensed fork built on <a href="https://github.com/apoorvdarshan/fud-ai" target="_blank" rel="noopener noreferrer">apoorvdarshan/fud-ai</a>.</p>
+      </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="index.html">Home</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="terms.html">Terms</a>
+        <a href="https://github.com/naborajs/FudCast" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="mailto:msg@naborajs.me">Contact</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var toggle = document.getElementById("themeToggle");
+      if (!toggle) return;
+      toggle.addEventListener("click", function () {
+        var current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        var next = current === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("fudcast-theme", next); } catch (e) {}
+      });
+    })();
+  </script>
+</body>
+</html>

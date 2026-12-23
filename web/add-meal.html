@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Add a meal · Fud AI</title>
+  <meta name="theme-color" content="#fffdfc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+  <meta name="robots" content="noindex" />
+  <meta name="referrer" content="no-referrer" />
+
+  <!-- Social preview (WhatsApp/iMessage show this card for the link) -->
+  <meta property="og:title" content="Someone shared a meal with you" />
+  <meta property="og:description" content="Open in Fud AI to add it to your log in one tap." />
+  <meta property="og:image" content="https://www.fud-ai.app/assets/flash-preview.jpg" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <link rel="icon" href="/assets/fud-app-icon-180.png" type="image/png" />
+  <link rel="apple-touch-icon" href="/assets/fud-app-icon-180.png" />
+  <link rel="stylesheet" href="/flash.css?v=11">
+</head>
+<body class="utility">
+  <main class="utility-card">
+    <div class="brand">
+      <img src="/assets/fud-app-icon.webp" alt="" />
+      Fud AI
+    </div>
+    <div id="content"><p class="err">Loading shared meal…</p></div>
+  </main>
+
+  <script>
+    var APP_STORE = "https://apps.apple.com/us/app/fud-ai-calorie-tracker/id6758935726";
+    var PLAY_STORE = "https://play.google.com/store/apps/details?id=com.apoorvdarshan.calorietracker";
+
+    function param(name) {
+      var m = new RegExp("[?&]" + name + "=([^&]+)").exec(window.location.search);
+      return m ? m[1] : null;
+    }
+
+    function decodePayload(d) {
+      var s = d.replace(/-/g, "+").replace(/_/g, "/");
+      while (s.length % 4) s += "=";
+      var bin = atob(s);
+      var bytes = Uint8Array.from(bin, function (c) { return c.charCodeAt(0); });
+      var text = new TextDecoder("utf-8").decode(bytes);
+      return JSON.parse(text);
+    }
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
+    function r(n) { return Math.round(Number(n) || 0); }
+
+    function storesHtml() {
+      return '<div class="actions"><a class="button" rel="noreferrer" href="' + APP_STORE + '">App Store</a>' +
+             '<a class="button" rel="noreferrer" href="' + PLAY_STORE + '">Google Play</a></div>';
+    }
+
+    function render() {
+      var content = document.getElementById("content");
+      var d = param("d");
+      if (!d) {
+        content.innerHTML = '<h1>Nothing to add</h1><p class="sub">This link doesn\'t contain a shared meal.</p>' + storesHtml();
+        return;
+      }
+      var data;
+      try { data = decodePayload(d); } catch (e) { data = null; }
+      var meals = data && Array.isArray(data.meals) ? data.meals : null;
+      if (!meals || !meals.length) {
+        content.innerHTML = '<h1>Couldn\'t read this meal</h1><p class="sub">The link may be incomplete. Ask your friend to share it again.</p>' + storesHtml();
+        return;
+      }
+
+      var total = 0;
+      var rows = meals.map(function (m) {
+        total += Number(m.calories) || 0;
+        var emoji = m.emoji ? esc(m.emoji) : "🍽️";
+        return '<div class="meal">' +
+          '<div class="emoji">' + emoji + '</div>' +
+          '<div><div class="name">' + esc(m.name || "Meal") + '</div>' +
+          '<div class="macros">' + r(m.protein) + "P · " + r(m.carbs) + "C · " + r(m.fat) + 'F</div></div>' +
+          '<div class="kcal">' + r(m.calories) + ' kcal</div></div>';
+      }).join("");
+
+      var title = meals.length === 1 ? "A meal was shared with you" : meals.length + " meals were shared with you";
+      var fudaiLink = "fudai://add-meal?d=" + encodeURIComponent(d);
+
+      content.innerHTML =
+        '<h1>' + esc(title) + '</h1>' +
+        '<p class="sub">Add it to your Fud AI log — with the exact nutrients, no re-scanning.</p>' +
+        rows +
+        (meals.length > 1 ? '<div class="total">' + r(total) + ' kcal total</div>' : "") +
+        '<a class="button primary cta" id="open" href="' + esc(fudaiLink) + '">Add to Fud AI</a>' +
+        '<p class="note">Opens the app to confirm. Don\'t have Fud AI yet?</p>' +
+        storesHtml() +
+        '<p class="note">The meal details shown above are contained in this shared URL. <a href="/privacy">Privacy</a></p>';
+
+      // Best-effort auto-open for users who already have the app.
+      setTimeout(function () { try { window.location.href = fudaiLink; } catch (e) {} }, 350);
+    }
+
+    render();
+  </script>
+</body>
+</html>

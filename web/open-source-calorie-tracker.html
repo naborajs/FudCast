@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Free Open-Source Calorie Tracker for iOS &amp; Android | Fud AI</title>
+<meta name="description" content="MIT-licensed AI calorie and macro tracker for iPhone and Android, source on GitHub. No account or server to host, and the AI can run on your own Ollama.">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+<link rel="canonical" href="https://www.fud-ai.app/open-source-calorie-tracker">
+<link rel="alternate" href="https://www.fud-ai.app/open-source-calorie-tracker" hreflang="en">
+<link rel="alternate" href="https://www.fud-ai.app/open-source-calorie-tracker" hreflang="x-default">
+  <meta name="theme-color" content="#fffdfc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#121214" media="(prefers-color-scheme: dark)">
+<meta name="apple-itunes-app" content="app-id=6758935726">
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fud AI">
+<meta property="og:locale" content="en_US">
+<meta property="og:url" content="https://www.fud-ai.app/open-source-calorie-tracker">
+<meta property="og:title" content="Free Open-Source Calorie Tracker for iOS &amp; Android | Fud AI">
+<meta property="og:description" content="MIT-licensed AI calorie and macro tracker for iPhone and Android, source on GitHub. No account or server to host, and the AI can run on your own Ollama.">
+<meta property="og:image" content="https://www.fud-ai.app/assets/opengraph.jpg?v=20261020">
+<meta property="og:image:secure_url" content="https://www.fud-ai.app/assets/opengraph.jpg?v=20261020">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Fud AI: Just say what you ate. A chicken burrito bowl logged at 620 kcal beside the app's glowing pink voice orb.">
+<!-- Twitter / X -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@fudaiapp">
+<meta name="twitter:url" content="https://www.fud-ai.app/open-source-calorie-tracker">
+<meta name="twitter:title" content="Free Open-Source Calorie Tracker for iOS &amp; Android | Fud AI">
+<meta name="twitter:description" content="MIT-licensed AI calorie and macro tracker for iPhone and Android, source on GitHub. No account or server to host, and the AI can run on your own Ollama.">
+<meta name="twitter:image" content="https://www.fud-ai.app/assets/opengraph.jpg?v=20261020">
+<meta name="twitter:image:alt" content="Fud AI: Just say what you ate. A chicken burrito bowl logged at 620 kcal beside the app's glowing pink voice orb.">
+<link rel="icon" href="/assets/fud-app-icon-180.png" type="image/png">
+<link rel="apple-touch-icon" href="/assets/fud-app-icon-180.png">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "@id": "https://www.fud-ai.app/open-source-calorie-tracker#webpage",
+  "url": "https://www.fud-ai.app/open-source-calorie-tracker",
+  "name": "Free Open-Source Calorie Tracker for iOS & Android | Fud AI",
+  "description": "MIT-licensed AI calorie and macro tracker for iPhone and Android, source on GitHub. No account or server to host, and the AI can run on your own Ollama.",
+  "inLanguage": "en",
+  "dateModified": "2026-12-07",
+  "isPartOf": {
+    "@type": "WebSite",
+    "@id": "https://www.fud-ai.app/#website",
+    "name": "Fud AI",
+    "url": "https://www.fud-ai.app/"
+  },
+  "about": { "@type": "SoftwareApplication", "@id": "https://www.fud-ai.app/#software", "name": "Fud AI" },
+  "primaryImageOfPage": {
+    "@type": "ImageObject",
+    "url": "https://www.fud-ai.app/assets/opengraph.jpg?v=20261020",
+    "width": 1200,
+    "height": 630
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Is Fud AI really open source?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. The complete iOS app (Swift, SwiftUI), Android app (Kotlin, Jetpack Compose), and this website are published under the MIT License at github.com/apoorvdarshan/fud-ai. The store builds are made from that repository."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is there a free open source calorie tracker with AI photo logging?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Fud AI is MIT licensed and does not charge for using your own compatible AI key. Use a provider or compatible local model for photo estimates; barcode lookup and manual entry do not require an AI key."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Can I build Fud AI from source or install an APK?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "You can clone the repository and build the iOS app with Xcode or the Android app with Android Studio. For Android, use Google Play for regular installs or GitHub Releases for official signed APKs and verification instructions. Avoid third-party repackaged APKs."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Are the AI models open source too?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "The app is open source; the AI model is whichever provider you configure. If you want open-weight models, Fud AI supports Ollama running locally plus open-weight vision models such as Gemma, Qwen VL, and Llama Vision through supported providers and custom OpenAI-compatible endpoints."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does an open source calorie tracker still need an account or server?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Not with Fud AI. There is no Fud AI account and no Fud AI-operated cloud sync of your diary. Data is stored locally on your device, API keys stay in the iOS Keychain or Android EncryptedSharedPreferences, and only the requests you initiate — such as an AI analysis or a barcode lookup — leave the phone."
+      }
+    }
+  ]
+}
+</script>
+  <link rel="stylesheet" href="/flash.css?v=13">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header" id="site-head">
+    <div class="shell masthead">
+      <a class="brand" href="/" aria-label="Fud AI home"><img src="/assets/fud-app-icon-180.png" alt="" width="34" height="34">Fud AI</a>
+      <nav aria-label="Main navigation">
+        <a href="/#features">Features</a>
+        <a href="/#screens">Screens</a>
+        <a href="/#plans">AI options</a>
+        <a href="/#faq">FAQ</a>
+      </nav>
+      <a class="button compact" href="/#get">Get the app</a>
+    </div>
+  </header>
+
+<main id="main" class="doc">
+  <div class="shell">
+    <div class="legal-content">
+      <h1>Open-Source Calorie Tracker for iPhone and Android</h1>
+      <span class="legal-date">MIT License · iOS + Android · Updated December 7, 2026</span>
+
+      <p><strong>Fud AI</strong> is a free, open-source AI calorie, macro, and nutrition tracker for iPhone and Android. The whole product — the SwiftUI iOS app, the Jetpack Compose Android app, and this website — is published under the MIT License on <a href="https://github.com/apoorvdarshan/fud-ai" target="_blank" rel="noopener">GitHub</a>. You can read every network call the app makes, build it yourself, or fork it. The store versions are built from the same code.</p>
+
+      <div class="actions">
+        <a href="https://apps.apple.com/us/app/fud-ai-calorie-tracker/id6758935726" class="button primary"><span>Download on the App Store</span>
+        </a>
+        <a href="https://play.google.com/store/apps/details?id=com.apoorvdarshan.calorietracker" class="button"><span>Download on Google Play</span>
+        </a>
+      </div>
+
+      <h2>Why open source matters for a food tracker</h2>
+      <p>A calorie tracker sees what you eat, how much you weigh, and often your health data. With a closed app you have to trust the privacy policy. With an open source calorie tracker you can check it: which servers the app talks to, what leaves the phone, how API keys are stored, and whether there is any analytics SDK hiding in the build. Fud AI's answer to each of those questions is in the repository, not just in marketing copy.</p>
+      <ul>
+        <li>No in-app third-party analytics, advertising, or crash-reporting SDKs.</li>
+        <li>No Fud AI account and no Fud AI-operated cloud sync of your diary — data is local-first on your device.</li>
+        <li>API keys are stored in the iOS Keychain or Android <code>EncryptedSharedPreferences</code> (AES-256, Keystore-backed) and are never transmitted to us.</li>
+        <li>Security reports have a documented path in <code>SECURITY.md</code>, and the <a href="/privacy">Privacy Policy</a> spells out every optional network request.</li>
+      </ul>
+
+      <h2>What is in the repository</h2>
+      <p>The <a href="https://github.com/apoorvdarshan/fud-ai" target="_blank" rel="noopener">fud-ai</a> repository is a monorepo:</p>
+      <ul>
+        <li><strong><code>ios/</code></strong> — the iPhone app in Swift 5 and SwiftUI (iOS 17.6+), including Apple Watch, widgets, Siri Shortcuts, and the Share Extension.</li>
+        <li><strong><code>android/</code></strong> — the Android app in Kotlin and Jetpack Compose (Android 8.0+), including Glance widgets and Health Connect.</li>
+        <li><strong><code>web/</code></strong> — this static marketing site and the small Cloudflare Worker behind optional features such as short meal-share links.</li>
+        <li>Store listing copy, contributing guide, and the MIT <code>LICENSE</code> file.</li>
+      </ul>
+      <p>Both apps store detailed data locally (<code>UserDefaults</code> on iOS, <code>DataStore Preferences</code> on Android) and talk to AI providers, Open Food Facts, and platform health stores only when you trigger those actions. To follow a meal photo from the camera to a saved entry, file by file, read the <a href="/guides/ai-calorie-tracker-source-code">source code tour</a>.</p>
+
+      <h2>Free and open source — not "open core"</h2>
+      <p>There is no premium repository and no feature that exists only in a paid build. The free app on the App Store and Google Play includes the full tracker: multi-photo AI food scanning, barcode lookup, voice and text logging, 30+ nutrients, weight and body-fat tracking, optional water and fasting, a workout diary with an 877-exercise library, AI Coach chat, widgets, Apple Watch, and optional Apple Health / Health Connect sync.</p>
+      <p>Fud AI does not charge for <strong>Bring Your Own Key</strong>. Connect a supported provider such as Google Gemini, use an eligible OpenRouter model, or run a compatible model with Ollama. Providers may charge for usage, and their free tiers can change. If you prefer not to manage a key, the app offers 3 free hosted AI scans when you have no plan, and the optional paid Plus plan after that, on iPhone and Android. See <a href="/free-ai-calorie-tracker">what you can use without a subscription</a>.</p>
+
+      <h2>Open source app, your choice of AI</h2>
+      <p>Open source stops at the app boundary for most AI products, because the model runs on someone else's servers. Fud AI lets you push that boundary as far as you want:</p>
+      <ul>
+        <li><strong>Fully local:</strong> point the app at <strong>Ollama</strong> on your own computer and run open-weight vision models — nothing leaves your network.</li>
+        <li><strong>Open-weight via a provider:</strong> models such as Gemma, Qwen VL, and Llama Vision are available through supported providers and custom OpenAI-compatible endpoints.</li>
+        <li><strong>Hosted frontier models:</strong> Gemini, OpenAI, Anthropic Claude, xAI Grok, Mistral, and more, each on your own key and under that provider's terms.</li>
+        <li><strong>On-device fallback:</strong> on supported iPhones, Apple Intelligence can process eligible food descriptions locally as the final fallback.</li>
+      </ul>
+
+      <h2>Can I self-host this calorie tracker?</h2>
+      <p>There’s no diary server to install: both mobile apps keep your diary on your device by default. You can run <a href="https://ollama.com/">Ollama</a> on a computer you control and configure Fud AI to reach it over your local network; the <a href="/guides/ollama-local-food-analysis">Ollama setup guide</a> walks through it. Choose a vision-capable model for photo logging, or <a href="/guides/on-device-gemma">download Gemma to run on a supported phone</a>. That self-hosts meal analysis, not Fud AI’s optional cloud services. External features such as barcode lookups, short share links, and Hosted AI still need a network connection.</p>
+
+      <h2>Build it, fork it, contribute</h2>
+      <p>Clone the repository, open <code>ios/</code> in Xcode or <code>android/</code> in Android Studio, and build; the <a href="/guides/build-fud-ai-from-source">build-from-source guide</a> covers the iOS and Android entry points. <code>CONTRIBUTING.md</code> explains the automated checks and how to submit a pull request. Bug reports and feature requests use GitHub issue templates: <a href="https://github.com/apoorvdarshan/fud-ai/issues/new?template=bug_report.yml" target="_blank" rel="noopener">report an issue</a> or <a href="https://github.com/apoorvdarshan/fud-ai/issues/new?template=feature_request.yml" target="_blank" rel="noopener">request a feature</a>. The MIT License lets you use, modify, and redistribute the code, including in your own projects, as long as the license notice is kept.</p>
+
+      <h2>Frequently asked questions</h2>
+
+      <h3>Is Fud AI really open source?</h3>
+      <p>Yes. The complete iOS app (Swift, SwiftUI), Android app (Kotlin, Jetpack Compose), and this website are published under the MIT License at <a href="https://github.com/apoorvdarshan/fud-ai" target="_blank" rel="noopener">github.com/apoorvdarshan/fud-ai</a>. The store builds are made from that repository.</p>
+
+      <h3>Is there a free open source calorie tracker with AI photo logging?</h3>
+      <p>Yes. Fud AI is MIT licensed and does not charge for using your own compatible AI key. Use a provider or compatible local model for photo estimates; barcode lookup and manual entry do not require an AI key. See how the scanner works on the <a href="/ai-food-scanner">AI food scanner</a> page.</p>
+
+      <h3>Can I build Fud AI from source or install an APK?</h3>
+      <p>You can clone the repository and build the iOS app with Xcode or the Android app with Android Studio. For Android, use Google Play for regular installs or <a href="https://github.com/apoorvdarshan/fud-ai/releases">GitHub Releases</a> for official signed APKs and verification instructions. Avoid third-party repackaged APKs.</p>
+
+      <h3>Are the AI models open source too?</h3>
+      <p>The app is open source; the AI model is whichever provider you configure. If you want open-weight models, Fud AI supports Ollama running locally plus open-weight vision models such as Gemma, Qwen VL, and Llama Vision through supported providers and custom OpenAI-compatible endpoints.</p>
+
+      <h3>Does an open source calorie tracker still need an account or server?</h3>
+      <p>Not with Fud AI. There is no Fud AI account and no Fud AI-operated cloud sync of your diary. Data is stored locally on your device, API keys stay in the iOS Keychain or Android <code>EncryptedSharedPreferences</code>, and only the requests you initiate — such as an AI analysis or a barcode lookup — leave the phone. The <a href="/privacy">Privacy Policy</a> lists each one.</p>
+
+      <h2>Get the open source calorie tracker</h2>
+      <p>Install from the stores, or star the repo and build it yourself. Wondering how an open source, BYOK tracker compares to subscription apps? Read <a href="/vs-cal-ai">Fud AI vs Cal AI</a>. Comparing open-source trackers? See <a href="/guides/fud-ai-vs-waistline">Fud AI vs Waistline</a>.</p>
+      <div class="actions">
+        <a href="https://apps.apple.com/us/app/fud-ai-calorie-tracker/id6758935726" class="button primary"><span>Download on the App Store</span>
+        </a>
+        <a href="https://play.google.com/store/apps/details?id=com.apoorvdarshan.calorietracker" class="button"><span>Download on Google Play</span>
+        </a>
+      </div>
+
+      <h3>Explore</h3>
+      <ul>
+        <li><a href="/guides/ai-calorie-tracker-source-code">Tour the AI calorie tracker source code</a> — Swift and Kotlin, file by file</li>
+        <li><a href="/guides/ollama-local-food-analysis">Run meal analysis with Ollama</a></li>
+        <li><a href="/guides/install-android-apk">Find the official Android APK</a></li>
+        <li><a href="/">Fud AI home</a> — features, screenshots, and FAQ</li>
+        <li><a href="/free-ai-calorie-tracker">Free AI calorie tracker</a> — what free means and how BYOK works</li>
+        <li><a href="/ai-food-scanner">AI food scanner</a> — photo, voice, and barcode logging explained</li>
+        <li><a href="/vs-cal-ai">Fud AI vs Cal AI</a> — how it compares to paid AI calorie apps</li>
+        <li><a href="/privacy">Privacy Policy</a> · <a href="/terms">Terms of Service</a></li>
+      </ul>
+    </div>
+  </div>
+    <section class="download" id="get" aria-labelledby="get-title">
+      <div class="shell download-inner">
+        <div><h2 id="get-title">Start with your next meal.</h2><p>For iPhone and iPad on iOS 17.6 or later, and Android 8.0 or later.</p></div>
+        <div class="actions">
+          <a class="button" href="https://apps.apple.com/us/app/fud-ai-calorie-tracker/id6758935726">App Store</a>
+          <a class="button" href="https://play.google.com/store/apps/details?id=com.apoorvdarshan.calorietracker">Google Play</a>
+        </div>
+        <p><a href="https://github.com/apoorvdarshan/fud-ai">Star Fud AI on GitHub</a></p>
+      </div>
+    </section>
+</main>
+
+  <footer class="shell site-footer">
+    <div><a class="brand" href="/"><img src="/assets/fud-app-icon-180.png" alt="" width="30" height="30">Fud AI</a><p id="ownership">Fud AI is the sole proprietorship of Apoorv Darshan. <a href="https://verceltics.com/#ownership">Verceltics</a> is a software product developed and operated under Fud AI.</p></div>
+    <nav aria-label="App">
+      <span class="footer-heading" aria-hidden="true">App</span>
+      <a href="/#features">Features</a><a href="/#faq">Questions</a>
+      <a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a>
+    </nav>
+    <nav aria-label="Guides">
+      <span class="footer-heading" aria-hidden="true">Guides</span>
+      <a href="/guides">All guides and comparisons</a>
+      <a href="/free-ai-calorie-tracker">Free AI calorie tracker</a><a href="/open-source-calorie-tracker">Open-source tracker</a>
+      <a href="/ai-food-scanner">AI food scanner</a><a href="/vs-cal-ai">Fud AI vs Cal AI</a>
+    </nav>
+    <nav aria-label="Project">
+      <span class="footer-heading" aria-hidden="true">Project</span>
+      <a href="https://github.com/apoorvdarshan/fud-ai">GitHub</a><a href="https://github.com/apoorvdarshan/fud-ai/releases">Releases</a>
+      <a href="https://github.com/apoorvdarshan/fud-ai/issues/new?template=bug_report.yml">Report a bug</a>
+      <a href="https://github.com/apoorvdarshan/fud-ai/issues/new?template=feature_request.yml">Request a feature</a>
+      <a href="mailto:apoorv@fud-ai.app">Contact</a>
+    </nav>
+    <nav aria-label="Community">
+      <span class="footer-heading" aria-hidden="true">Community</span>
+      <a href="https://discord.gg/Py4VrFctP3">Discord</a>
+      <a href="https://www.producthunt.com/products/fud-ai">Product Hunt</a>
+      <a href="https://www.linkedin.com/company/fud-ai-app">LinkedIn</a>
+      <a href="https://x.com/fudaiapp">X · @fudaiapp</a>
+      <a href="https://www.instagram.com/fudaiapp/">Instagram · @fudaiapp</a>
+      <a href="https://ko-fi.com/apoorvdarshan">Ko-fi</a>
+    </nav>
+    <div class="footer-base"><span>© 2026 Apoorv Darshan</span><a href="https://github.com/apoorvdarshan/fud-ai/blob/main/LICENSE">MIT License</a><a href="/sitemap.xml">Sitemap</a><span id="visits" hidden></span></div>
+    <script src="/visits.js?v=1" defer></script>
+  </footer>
+</body>
+</html>

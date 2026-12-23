@@ -1,0 +1,199 @@
+package com.apoorvdarshan.calorietracker.ui.progress
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.apoorvdarshan.calorietracker.R
+import com.apoorvdarshan.calorietracker.models.FoodEntry
+import com.apoorvdarshan.calorietracker.models.HomeTopNutrient
+import com.apoorvdarshan.calorietracker.models.MacroValueFormatter
+import com.apoorvdarshan.calorietracker.models.OptionalNutrientGoals
+import com.apoorvdarshan.calorietracker.ui.components.AppCardHeader
+import com.apoorvdarshan.calorietracker.ui.components.SlantedSegmentBar
+import com.apoorvdarshan.calorietracker.ui.components.homeNumber
+import com.apoorvdarshan.calorietracker.ui.theme.AppColors
+import com.apoorvdarshan.calorietracker.ui.util.valueWithUnit
+import java.time.LocalDate
+import java.time.ZoneId
+
+@Composable
+internal fun MacroAveragesSection(
+    avgProtein: Double, avgCarbs: Double, avgFat: Double,
+    proteinGoal: Int, carbsGoal: Int, fatGoal: Int
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppCardHeader(stringResource(R.string.progress_macro_averages))
+        MacroProgressRow(stringResource(R.string.macro_protein), avgProtein, proteinGoal, stringResource(R.string.unit_g))
+        MacroProgressRow(stringResource(R.string.macro_carbs), avgCarbs, carbsGoal, stringResource(R.string.unit_g))
+        MacroProgressRow(stringResource(R.string.macro_fat), avgFat, fatGoal, stringResource(R.string.unit_g))
+    }
+}
+
+internal data class ProgressFoodRangeStats(
+    val dailyCalories: List<Pair<LocalDate, Int>>,
+    val avgProtein: Double,
+    val avgCarbs: Double,
+    val avgFat: Double,
+    val nutrientItems: List<NutrientAverageItem>
+)
+
+/** [endDay] is the newest local day in the window (today unless the user is browsing
+ *  a past period); the window covers [dayCount] days up to it. */
+internal fun computeProgressFoodRangeStats(
+    foods: List<FoodEntry>,
+    dayCount: Int,
+    endDay: LocalDate = LocalDate.now(),
+    zone: ZoneId,
+    profile: com.apoorvdarshan.calorietracker.models.UserProfile?,
+    optionalGoals: OptionalNutrientGoals
+): ProgressFoodRangeStats {
+    val rangeStart = endDay.minusDays((dayCount - 1).toLong())
+    val buckets = linkedMapOf<LocalDate, MutableList<FoodEntry>>()
+    for (entry in foods) {
+        val day = entry.timestamp.atZone(zone).toLocalDate()
+        if (day < rangeStart || day > endDay) continue
+        buckets.getOrPut(day) { mutableListOf() }.add(entry)
+    }
+
+    val nutrients = HomeTopNutrient.entries.filter {
+        it != HomeTopNutrient.PROTEIN && it != HomeTopNutrient.CARBS && it != HomeTopNutrient.FAT
+    }
+    val dailyCalories = mutableListOf<Pair<LocalDate, Int>>()
+    var totalP = 0.0
+    var totalC = 0.0
+    var totalF = 0.0
+    var loggedDays = 0
+    val nutrientTotals = mutableMapOf<HomeTopNutrient, Double>().withDefault { 0.0 }
+
+    for (day in buckets.keys.sorted()) {
+        val dayEntries = buckets[day].orEmpty()
+        if (dayEntries.isEmpty()) continue
+        val calories = dayEntries.sumOf { it.calories }
+        if (calories > 0) dailyCalories.add(day to calories)
+        totalP += dayEntries.sumOf { it.protein }
+        totalC += dayEntries.sumOf { it.carbs }
+        totalF += dayEntries.sumOf { it.fat }
+        loggedDays += 1
+        for (nutrient in nutrients) {
+            nutrientTotals[nutrient] = nutrientTotals.getValue(nutrient) + nutrient.current(dayEntries)
+        }
+    }
+
+    if (loggedDays == 0) {
+        return ProgressFoodRangeStats(dailyCalories, 0.0, 0.0, 0.0, emptyList())
+    }
+    val divisor = loggedDays.toDouble()
+    val nutrientItems = nutrients.mapNotNull { nutrient ->
+        val average = nutrientTotals.getValue(nutrient) / divisor
+        val goal = nutrient.goal(profile, optionalGoals)
+        if (average < 0.05 && goal == 0) null
+        else NutrientAverageItem(
+            key = nutrient.storageKey,
+            labelRes = nutrient.displayNameRes,
+            current = average,
+            goal = goal,
+            unitRes = nutrient.unitRes
+        )
+    }
+    return ProgressFoodRangeStats(
+        dailyCalories = dailyCalories,
+        avgProtein = totalP / divisor,
+        avgCarbs = totalC / divisor,
+        avgFat = totalF / divisor,
+        nutrientItems = nutrientItems
+    )
+}
+
+@Composable
+internal fun ProgressNutritionLoadingCard() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        CircularProgressIndicator(
+            modifier = Modifier.size(18.dp),
+            strokeWidth = 2.dp,
+            color = AppColors.Calorie
+        )
+        Text(
+            stringResource(R.string.progress_loading_nutrition),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            color = progressGrey
+        )
+    }
+}
+
+internal data class NutrientAverageItem(
+    val key: String,
+    val labelRes: Int,
+    val current: Double,
+    val goal: Int,
+    val unitRes: Int
+)
+
+@Composable
+internal fun NutrientAveragesSection(items: List<NutrientAverageItem>) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AppCardHeader(stringResource(R.string.progress_nutrient_averages))
+        items.forEach { item ->
+            key(item.key) {
+                MacroProgressRow(
+                    label = stringResource(item.labelRes),
+                    current = item.current,
+                    goal = item.goal,
+                    unit = stringResource(item.unitRes)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MacroProgressRow(label: String, current: Double, goal: Int, unit: String) {
+    val progress = if (goal > 0) (current.toFloat() / goal).coerceIn(0f, 1f) else 0f
+    val amount = valueWithUnit(MacroValueFormatter.display(current), unit)
+    val grey = progressGrey
+    Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // A long name moves what's over below it, so neither is cut.
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(label, fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.alignByBaseline())
+                // How far past the goal, in Home's words.
+                if (goal > 0 && current - goal >= 0.05) Text(
+                    stringResource(R.string.home_macro_over_format, valueWithUnit(homeNumber(current - goal), unit)),
+                    fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.alignByBaseline()
+                )
+            }
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(amount) }
+                    if (goal > 0) withStyle(SpanStyle(color = grey)) { append(" / ${valueWithUnit(goal.toString(), unit)}") }
+                },
+                fontSize = 15.sp,
+                lineHeight = 20.sp
+            )
+        }
+        SlantedSegmentBar(
+            progress, listOf(AppColors.Calorie), height = 6.dp, count = 20,
+            track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
+        )
+    }
+}

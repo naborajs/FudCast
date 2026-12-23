@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist FudCast lens-and-plate emblem -->
+    <path
+        android:fillColor="#F5F5F4"
+        android:pathData="M54,10 A44,44 0 1,1 53.99,10 Z" />
+
+    <!-- Subtle inner plate rim -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#241C1C1C"
+        android:strokeWidth="2.4"
+        android:pathData="M54,39 A15,15 0 1,1 53.99,39 Z" />
+
+    <!-- Primary aperture ring segments -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1C1C1C"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:pathData="M80.96,55.41 A27,27 0 0,1 55.41,80.96" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1C1C1C"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:pathData="M27.04,52.59 A27,27 0 0,1 52.59,27.04" />
+
+    <!-- Micro-arc accent: blue (precision / focus) -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#0055FF"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:pathData="M60.99,27.92 A27,27 0 0,1 80.08,47.01" />
+
+    <!-- Micro-arc accent: orange (energy / streak) -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF6400"
+        android:strokeWidth="5.4"
+        android:strokeLineCap="round"
+        android:pathData="M47.01,80.08 A27,27 0 0,1 27.92,60.99" />
+
+    <!-- Central focal dot -->
+    <path
+        android:fillColor="#1C1C1C"
+        android:pathData="M54,48.5 A5.5,5.5 0 1,1 53.99,48.5 Z" />
+</vector>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hosted_trial_limits">ट्रायल: रोज़ 20 AI कार्रवाइयाँ और %1$d वॉइस मिनट (UTC)। बाद में पूरी प्लान सीमाएँ लागू होंगी। अतिरिक्त क्रेडिट के पैसे लगते हैं।</string>
+    <string name="hosted_trial_ends">ट्रायल समाप्ति</string>
+    <string name="hosted_trial_reminder_title">ट्रायल कल खत्म होगा</string>
+    <string name="hosted_trial_reminder_body">ट्रायल के बाद सालाना प्लान का नवीनीकरण होगा। स्टोर सेटिंग में जाँचें या रद्द करें।</string>
+</resources>

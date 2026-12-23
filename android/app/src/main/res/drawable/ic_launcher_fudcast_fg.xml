@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Adaptive icon foreground kept strictly within the 66dp safe zone (center 54,54; r <= 31) -->
+    <path
+        android:fillColor="#F5F5F4"
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z" />
+
+    <!-- Subtle inner plate rim -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#241C1C1C"
+        android:strokeWidth="1.8"
+        android:pathData="M54,43 A11,11 0 1,1 53.99,43 Z" />
+
+    <!-- Primary aperture ring segments -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1C1C1C"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:pathData="M72.97,54.99 A19,19 0 0,1 54.99,72.97" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#1C1C1C"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:pathData="M35.03,53.01 A19,19 0 0,1 53.01,35.03" />
+
+    <!-- Micro-arc accent: blue -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#0055FF"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:pathData="M58.92,35.65 A19,19 0 0,1 72.35,49.08" />
+
+    <!-- Micro-arc accent: orange -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FF6400"
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:pathData="M49.08,72.35 A19,19 0 0,1 35.65,58.92" />
+
+    <!-- Central focal dot -->
+    <path
+        android:fillColor="#1C1C1C"
+        android:pathData="M54,50.5 A3.5,3.5 0 1,1 53.99,50.5 Z" />
+</vector>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="voice_mascot">Mascotte</string>
+    <string name="voice_mascot_color">Couleur</string>
+    <string name="voice_mascot_personality">Personnalité</string>
+    <string name="voice_mascot_original">Couleurs d’origine</string>
+    <string name="voice_mascot_pink">Rose</string>
+    <string name="voice_mascot_friendly">Amicale</string>
+    <string name="voice_mascot_playful">Enjouée</string>
+    <string name="voice_mascot_calm">Calme</string>
+    <string name="voice_mascot_direct">Directe</string>
+    <string name="voice_mascot_next_session">Les changements s’appliquent à la prochaine conversation.</string>
+    <string name="voice_mascot_classic_orb">Orbe classique</string>
+    <string name="mascot_cafe_invite">Découvrez les mascottes vocales</string>
+    <string name="mascot_cafe_play">Lire la vidéo</string>
+</resources>

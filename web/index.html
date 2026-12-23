@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FudCast — Local-First AI Nutrition Tracker for Android</title>
+  <meta name="description" content="Snap a meal, talk to log it, and keep every byte on your phone. FudCast is an open-source, bring-your-own-key Android calorie and fitness tracker powered by Google Gemini and NVIDIA NIM." />
+  <meta name="theme-color" content="#f5f5f4" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <link rel="canonical" href="https://github.com/naborajs/FudCast" />
+  <meta property="og:title" content="FudCast — Local-First AI Nutrition Tracker" />
+  <meta property="og:description" content="No subscription walls. Accurate meal logging from a single snap. Private local-first storage with Google Gemini and NVIDIA NIM." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="assets/fudcast/fudcast-hero.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <script>
+    (function () {
+      var saved = null;
+      try { saved = localStorage.getItem("fudcast-theme"); } catch (e) {}
+      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+    })();
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="nav-shell">
+    <header class="navbar" aria-label="Primary navigation">
+      <a class="brand" href="#top" aria-label="FudCast home">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="2" y="2" width="28" height="28" rx="10" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.18" stroke-width="1.4" />
+          <circle cx="16" cy="16" r="7.5" stroke="currentColor" stroke-width="2" stroke-opacity="0.92" />
+          <path d="M16 8.5A7.5 7.5 0 0 1 23.2 13.8" stroke="#0055ff" stroke-width="2.4" stroke-linecap="round" />
+          <path d="M16 23.5A7.5 7.5 0 0 1 8.8 18.2" stroke="#ff6400" stroke-width="2.4" stroke-linecap="round" />
+          <circle cx="16" cy="16" r="2.2" fill="currentColor" />
+        </svg>
+        <span>FudCast</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#routing">AI Routing</a>
+        <a href="#privacy">Privacy</a>
+        <a href="privacy.html">Policy</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle color theme" title="Toggle light or dark mode">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="5" />
+            <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+          </svg>
+        </button>
+        <a class="btn btn-primary btn-sm" href="https://github.com/naborajs/FudCast" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </a>
+      </div>
+    </header>
+  </div>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-copy reveal">
+          <div class="hero-pill">
+            <span class="hero-dot" aria-hidden="true"></span>
+            Open-source Android · Bring your own key
+          </div>
+          <h1>Log what you eat.<br />Keep every byte.</h1>
+          <p class="hero-subtitle">No subscription walls, no cloud lock-in. Just calm, accurate meal tracking powered by your own Google Gemini and NVIDIA NIM keys.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/naborajs/FudCast" target="_blank" rel="noopener noreferrer">
+              Get the Source
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17L17 7M7 7h10v10" />
+              </svg>
+            </a>
+            <a class="btn btn-ghost" href="#features">Explore Features</a>
+          </div>
+        </div>
+
+        <div class="hero-media reveal">
+          <img src="assets/fudcast/fudcast-hero.jpg" width="1600" height="900" alt="FudCast overhead meal tracking workspace with stone bowl and minimalist phone" />
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="container">
+        <div class="section-head reveal">
+          <div class="section-kicker">
+            <span class="hero-dot hero-dot--orange" aria-hidden="true"></span>
+            Built for daily consistency
+          </div>
+          <h2>Less typing.<br />Better signal.</h2>
+          <p>Every screen stays quiet until you need it—fast camera logging, natural live voice, and progress trends that live on your device.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="glass-card feature-card bento-wide reveal">
+            <div class="feature-visual">
+              <img src="assets/fudcast/fudcast-scan.jpg" width="1200" height="900" loading="lazy" alt="Angled titanium smartphone scanning a meal with minimalist reticle" />
+            </div>
+            <div class="feature-body">
+              <div class="feature-tag"><span class="accent-blue" aria-hidden="true"></span>Photo Scan</div>
+              <h3>Snap a plate. Get real macros.</h3>
+              <p>Capture up to ten meal photos, scan nutrition labels, or read barcodes via Open Food Facts and optional USDA lookups—reviewed before anything hits your diary.</p>
+            </div>
+          </article>
+
+          <article class="glass-card feature-card bento-tall reveal">
+            <div class="feature-visual feature-visual--square">
+              <img src="assets/fudcast/fudcast-voice.jpg" width="1024" height="1024" loading="lazy" alt="Obsidian refractive voice orb for live conversational meal logging" />
+            </div>
+            <div class="feature-body">
+              <div class="feature-tag"><span class="accent-orange" aria-hidden="true"></span>Live Voice</div>
+              <h3>Just say what you ate.</h3>
+              <p>Natural two-way voice logging powered directly by your Gemini key using <code class="mono">gemini-4-live</code>—zero relay servers in between.</p>
+            </div>
+          </article>
+
+          <article class="glass-card feature-card bento-wide reveal">
+            <div class="feature-visual">
+              <img src="assets/fudcast/fudcast-progress.jpg" width="1200" height="900" loading="lazy" alt="Frosted glass progress curves showing nutrition trends and consistency" />
+            </div>
+            <div class="feature-body">
+              <div class="feature-tag"><span class="accent-blue" aria-hidden="true"></span>Progress &amp; Streaks</div>
+              <h3>Calm trends you actually trust.</h3>
+              <p>Daily streak badge with morning grace, tabular macro cards, water and fasting logs, thermodynamic weight forecasting, and opt-in weekly progress photos.</p>
+            </div>
+          </article>
+
+          <article class="glass-card feature-card bento-tall reveal">
+            <div class="feature-body" style="display:flex;flex-direction:column;justify-content:center;gap:18px;padding:34px 30px;">
+              <div class="feature-tag"><span class="accent-orange" aria-hidden="true"></span>Zero Subscriptions</div>
+              <h3>Pay nothing to a middleman.</h3>
+              <p>Upstream billing and paywalls stay off by default. Connect your own API keys once—encrypted in Android Keystore—and switch models automatically when a limit hits.</p>
+              <div class="model-chips">
+                <span class="chip">AES-256 KeyStore</span>
+                <span class="chip">HTTPS-Only</span>
+                <span class="chip">No Ads</span>
+                <span class="chip">MIT License</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="routing">
+      <div class="container">
+        <div class="section-head section-head--center reveal">
+          <div class="section-kicker">
+            <span class="hero-dot" aria-hidden="true"></span>
+            Automatic rate-limit routing
+          </div>
+          <h2>Gemini first.<br />NVIDIA fallback.</h2>
+          <p>FudCast tracks per-model RPM, TPM, and daily quotas locally so a single 429 never breaks your meal log.</p>
+        </div>
+
+        <div class="routing-grid">
+          <article class="glass-card routing-card reveal">
+            <span class="routing-role routing-role--blue">Live Voice</span>
+            <h3>Gemini 4 Live</h3>
+            <p>Direct speech-to-speech session with continuous camera frame support using your Google Gemini API key.</p>
+            <div class="model-chips">
+              <span class="chip">gemini-4-live</span>
+              <span class="chip">gemini-3.8-live</span>
+              <span class="chip">16 kHz PCM</span>
+            </div>
+          </article>
+
+          <article class="glass-card routing-card reveal">
+            <span class="routing-role">Primary Vision</span>
+            <h3>Google Gemini</h3>
+            <p>Walks through tight-quota reasoning models first, then high-volume Flash-Lite tiers before switching providers.</p>
+            <div class="model-chips">
+              <span class="chip">gemini-4-hydrogen · 20 RPD</span>
+              <span class="chip">gemini-helium · 20 RPD</span>
+              <span class="chip">gemini-3.5-flash-lite · 500 RPD</span>
+              <span class="chip">gemini-3.1-flash-lite · 500 RPD</span>
+            </div>
+          </article>
+
+          <article class="glass-card routing-card reveal">
+            <span class="routing-role routing-role--orange">Chat &amp; Fallback</span>
+            <h3>NVIDIA NIM</h3>
+            <p>OpenAI-compatible backup for meal photos and everyday Coach chat via <code class="mono">integrate.api.nvidia.com/v1</code>.</p>
+            <div class="model-chips">
+              <span class="chip">nemotron-3-ultra-550b-a55b</span>
+              <span class="chip">nemotron-3.5-super-vl-120b-a12b</span>
+              <span class="chip">llama-4-scout-17b-16e-instruct</span>
+            </div>
+          </article>
+        </div>
+
+        <p class="routing-note">Quota caps above reflect FudCast’s built-in local tracker defaults; verify current free-tier limits in Google AI Studio and your NVIDIA developer console.</p>
+      </div>
+    </section>
+
+    <section class="section" id="privacy">
+      <div class="container">
+        <div class="glass-card split-privacy reveal">
+          <div class="split-privacy-media">
+            <img src="assets/fudcast/fudcast-privacy.jpg" width="1200" height="900" loading="lazy" alt="Minimal frosted glass vault cube symbolizing local-first private data storage" />
+          </div>
+          <div class="split-privacy-copy">
+            <div class="section-kicker">
+              <span class="hero-dot" aria-hidden="true"></span>
+              Local-first by default
+            </div>
+            <h2>Private storage.<br />Zero guesswork.</h2>
+            <p>Meals, streaks, weights, and opt-in weekly body progress photos stay strictly inside private app storage—excluded from Android Auto Backup.</p>
+            <ul class="fact-list">
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
+                <span><strong>EncryptedSharedPreferences</strong> keys never leave your phone except direct HTTPS calls to your chosen AI endpoint.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
+                <span><strong>Body progress photos are OFF by default</strong>—saved only in private app storage, never in your system gallery.</span>
+              </li>
+              <li>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6L9 17l-5-5" /></svg>
+                <span><strong>Prompt-injection defenses</strong> sanitize untrusted meal notes and clamp impossible macro outputs before saving.</span>
+              </li>
+            </ul>
+            <a class="btn btn-ghost btn-sm" href="privacy.html">Read Privacy Policy</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="glass-card cta-panel reveal">
+          <h2>Ready to build your own?</h2>
+          <p>Clone the repository, compile with Android Studio, paste your Gemini or NVIDIA key, and track without a paywall.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://github.com/naborajs/FudCast" target="_blank" rel="noopener noreferrer">
+              View on GitHub
+            </a>
+            <a class="btn btn-ghost" href="mailto:msg@naborajs.me">msg@naborajs.me</a>
+          </div>
+          <div class="cta-cmd" aria-label="Clone command">
+            <span>git clone https://github.com/naborajs/FudCast.git</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>FudCast</strong> by Naboraj Sarkar (Nishant)
+        <p>MIT-licensed fork built on <a href="https://github.com/apoorvdarshan/fud-ai" target="_blank" rel="noopener noreferrer">apoorvdarshan/fud-ai</a>.</p>
+      </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="privacy.html">Privacy</a>
+        <a href="terms.html">Terms</a>
+        <a href="https://github.com/naborajs/FudCast" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/naborajs/FudCast/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        <a href="mailto:msg@naborajs.me">Contact</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var toggle = document.getElementById("themeToggle");
+      if (toggle) {
+        toggle.addEventListener("click", function () {
+          var current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+          var next = current === "dark" ? "light" : "dark";
+          document.documentElement.setAttribute("data-theme", next);
+          try { localStorage.setItem("fudcast-theme", next); } catch (e) {}
+        });
+      }
+
+      var items = document.querySelectorAll(".reveal");
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduced || !("IntersectionObserver" in window)) {
+        items.forEach(function (el) { el.classList.add("is-visible"); });
+        return;
+      }
+
+      function revealPassed() {
+        var vh = window.innerHeight || document.documentElement.clientHeight;
+        items.forEach(function (el) {
+          if (!el.classList.contains("is-visible") && el.getBoundingClientRect().top <= vh + 24) {
+            el.classList.add("is-visible");
+            observer.unobserve(el);
+          }
+        });
+      }
+
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting || entry.boundingClientRect.top <= (window.innerHeight || 0)) {
+            entry.target.classList.add("is-visible");
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.04, rootMargin: "0px 0px -16px 0px" });
+
+      items.forEach(function (el) { observer.observe(el); });
+      window.addEventListener("scroll", revealPassed, { passive: true });
+      window.addEventListener("hashchange", function () { setTimeout(revealPassed, 80); });
+      revealPassed();
+    })();
+  </script>
+</body>
+</html>

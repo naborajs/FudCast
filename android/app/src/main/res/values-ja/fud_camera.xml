@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The food camera's Photo / Barcode modes and the Auto-detect barcodes setting. -->
+<resources>
+    <string name="fud_camera_mode_photo">写真</string>
+    <string name="fud_camera_mode_barcode">バーコード</string>
+    <string name="settings_auto_detect_barcodes">バーコードを自動検出</string>
+    <string name="fud_camera_barcode_hint">カメラをバーコードに向けてください</string>
+    <string name="fud_camera_tip_title">カメラの新機能</string>
+    <string name="fud_camera_tip_switch">「バーコード」に切り替えて商品をスキャンできます。</string>
+    <string name="fud_camera_tip_auto_detect">設定で「バーコードを自動検出」をオンにすると、切り替えずにスキャンできます。</string>
+    <string name="fud_camera_tip_dismiss">OK</string>
+    <string name="fud_camera_flash">フラッシュ</string>
+    <string name="fud_camera_flash_auto">自動</string>
+    <string name="fud_camera_flash_on">オン</string>
+    <string name="fud_camera_flash_off">オフ</string>
+</resources>
