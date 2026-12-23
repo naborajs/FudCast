@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Discord community
-    url: https://discord.gg/Py4VrFctP3
-    about: Ask questions and chat with other Fud AI users.
+  - name: GitHub Discussions & Feature Ideas
+    url: https://github.com/naborajs/FudCast/discussions
+    about: Ask questions, share ideas, and chat with other FudCast users.
   - name: Email the maintainer
-    url: mailto:apoorv@fud-ai.app
-    about: Contact for private or non-bug topics.
+    url: mailto:msg@naborajs.me
+    about: Private inquiries, security reports, or collaboration.

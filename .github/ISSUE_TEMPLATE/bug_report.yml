@@ -1,55 +1,52 @@
 name: Bug report
-description: Something isn't working as expected in Fud AI
+description: Something isn't working as expected in FudCast
 title: "Bug: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug. Please fill out the sections below so we can reproduce it quickly.
-        Security issues belong in [private vulnerability reporting](https://github.com/apoorvdarshan/fud-ai/security/advisories/new), not here.
+        Thanks for reporting a bug in **FudCast**. Please share the details below so we can reproduce and fix it quickly.
+        For security vulnerabilities, email `msg@naborajs.me` instead of opening a public issue.
   - type: dropdown
-    id: platform
+    id: area
     attributes:
-      label: Platform
-      description: Where did you see the bug?
+      label: Area
       multiple: true
       options:
-        - iOS
-        - Android
-        - Watch
-        - Widget
-        - Web (fud-ai.app)
-        - Other / unclear
+        - Android App
+        - Onboarding / Goals
+        - Food Camera / Barcode
+        - Coach / Gemini Live Voice
+        - Workouts / Water / Progress
+        - AI Providers / Keys
+        - Backup / Privacy
+        - Docs / Website
     validations:
       required: true
   - type: input
     id: app-version
     attributes:
       label: App version
-      description: Settings → About, or the store listing version.
-      placeholder: e.g. 6.1 (34)
+      placeholder: e.g. v1.0.1 (debug)
     validations:
       required: true
   - type: input
     id: device-os
     attributes:
-      label: Device and OS
-      description: Model + OS (include OEM skin on Android if relevant).
-      placeholder: e.g. iPhone 15 Pro, iOS 18.2 · Pixel 8, Android 15
+      label: Device and Android version
+      placeholder: e.g. OnePlus 12, Android 15 · Pixel 8, Android 16
     validations:
       required: true
   - type: input
     id: ai-provider
     attributes:
-      label: AI / speech provider (if relevant)
-      description: Leave blank if the bug is unrelated to analysis or transcription.
-      placeholder: e.g. Gemini · OpenAI · Apple Intelligence fallback
+      label: AI provider & model (if relevant)
+      placeholder: e.g. Gemini (gemini-3.5-flash-lite) · NVIDIA NIM · OpenRouter
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
-      description: Exact steps someone else can follow.
       placeholder: |
         1.
         2.
@@ -69,17 +66,7 @@ body:
     validations:
       required: true
   - type: textarea
-    id: siri
-    attributes:
-      label: Siri / Shortcuts details (if relevant)
-      description: Exact phrase used, and whether it happened from Siri, Shortcuts, or the in-app phrase guide.
-  - type: textarea
     id: media
     attributes:
-      label: Screenshots or screen recording
-      description: Drag and drop images or a short video here if helpful.
-  - type: textarea
-    id: extra
-    attributes:
-      label: Additional context
-      description: Anything else that might help (logs, recent settings changes, etc.).
+      label: Screenshots or screen recording (optional)
+      description: Please blur personal photos or API keys before uploading.
