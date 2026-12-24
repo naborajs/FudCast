@@ -56,6 +56,7 @@ import androidx.navigation.compose.rememberNavController
 import com.apoorvdarshan.calorietracker.AppContainer
 import com.apoorvdarshan.calorietracker.services.update.AndroidUpdateChecker
 import com.apoorvdarshan.calorietracker.services.update.AndroidUpdateState
+import com.apoorvdarshan.calorietracker.services.update.InAppApkUpdater
 import com.apoorvdarshan.calorietracker.ui.coach.CoachScreen
 import com.apoorvdarshan.calorietracker.ui.components.PostUpdatePromptsHost
 import com.apoorvdarshan.calorietracker.ui.hosted.HostedUiHost
@@ -161,8 +162,14 @@ internal fun FudAINavHost(
     var readUpdate by remember { mutableStateOf(updatePrefs.getString("readVersion", null)) }
     fun recordUpdate(result: AndroidUpdateState) {
         val latest = when (result) {
-            is AndroidUpdateState.Available -> result.latest
-            is AndroidUpdateState.UpToDate -> null
+            is AndroidUpdateState.Available -> {
+                InAppApkUpdater.setAvailable(context, result)
+                result.latest
+            }
+            is AndroidUpdateState.UpToDate -> {
+                InAppApkUpdater.setAvailable(context, null)
+                null
+            }
             else -> return
         }
         confirmedUpdate = latest
@@ -231,6 +238,7 @@ internal fun FudAINavHost(
                 Lifecycle.Event.ON_STOP -> hasStopped = true
                 Lifecycle.Event.ON_START -> {
                     container.navigator.refreshDiaryDates()
+                    InAppApkUpdater.refreshPermissionState(context)
                     if (hasStopped) { launchFillEpoch++; hasStopped = false }
                 }
                 else -> {}

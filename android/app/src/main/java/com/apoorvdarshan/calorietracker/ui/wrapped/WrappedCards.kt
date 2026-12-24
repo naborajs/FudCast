@@ -126,7 +126,7 @@ internal fun WrappedCardView(
 private fun ExportFooter(modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Image(
-            painter = painterResource(R.drawable.ic_logo),
+            painter = painterResource(R.drawable.ic_fudcast_logo),
             contentDescription = null,
             modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
         )
@@ -536,7 +536,7 @@ private fun PosterTile(label: String, value: String, detail: String? = null) {
 private fun PosterFooter() {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         Image(
-            painter = painterResource(R.drawable.ic_logo),
+            painter = painterResource(R.drawable.ic_fudcast_logo),
             contentDescription = null,
             modifier = Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))
         )

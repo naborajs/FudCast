@@ -1,0 +1,323 @@
+package com.apoorvdarshan.calorietracker.services.update
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import com.apoorvdarshan.calorietracker.services.SecureHttpClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.time.LocalDate
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+sealed class InAppUpdateState {
+    data object Idle : InAppUpdateState()
+    data class Downloading(
+        val version: String,
+        val percent: Int,
+        val downloadedBytes: Long,
+        val totalBytes: Long
+    ) : InAppUpdateState()
+    data class ReadyToInstall(val version: String, val apkFile: File) : InAppUpdateState()
+    data class NeedsPermission(val version: String, val apkFile: File, val githubUrl: String) : InAppUpdateState()
+    data class Failed(val version: String, val message: String, val githubUrl: String) : InAppUpdateState()
+}
+
+/**
+ * Pure JVM policy deciding whether the Home update banner should appear today.
+ * Dismissing only hides the banner until the next calendar day (or a newer release).
+ */
+object DailyUpdateBannerPolicy {
+    fun shouldShowToday(
+        latestVersion: String?,
+        dismissedVersion: String?,
+        dismissedDateIso: String?,
+        todayIso: String
+    ): Boolean {
+        if (latestVersion.isNullOrBlank()) return false
+        if (dismissedVersion != latestVersion) return true
+        return dismissedDateIso != todayIso
+    }
+}
+
+/**
+ * Downloads the device-matching GitHub Release APK directly inside FudCast, checks Android's
+ * install-unknown-apps permission, and hands the verified file to the system package installer.
+ */
+object InAppApkUpdater {
+    private const val ALLOWED_PREFIX = "https://github.com/${AndroidUpdateChecker.GITHUB_REPO}/releases/"
+    private const val BANNER_PREFS = "fudcast_update_banner"
+    private const val KEY_DISMISSED_VERSION = "dismissed_version"
+    private const val KEY_DISMISSED_DATE = "dismissed_date"
+    private const val UPDATES_DIR = "updates"
+
+    private val _state = MutableStateFlow<InAppUpdateState>(InAppUpdateState.Idle)
+    val state: StateFlow<InAppUpdateState> = _state.asStateFlow()
+
+    private val _available = MutableStateFlow<AndroidUpdateState.Available?>(null)
+    val available: StateFlow<AndroidUpdateState.Available?> = _available.asStateFlow()
+
+    private val _bannerDismissRevision = MutableStateFlow(0)
+    val bannerDismissRevision: StateFlow<Int> = _bannerDismissRevision.asStateFlow()
+
+    @Volatile
+    private var downloadJob: Job? = null
+
+    private val httpClient: OkHttpClient by lazy {
+        SecureHttpClient.builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(false)
+            .build()
+    }
+
+    /** Restricts in-app APK downloads strictly to HTTPS releases on this repository. */
+    internal fun isTrustedReleaseUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val trimmed = url.trim()
+        return trimmed.startsWith(ALLOWED_PREFIX) && trimmed.substringBefore('?').lowercase(Locale.ROOT).endsWith(".apk")
+    }
+
+    internal fun progressPercent(downloaded: Long, total: Long): Int {
+        if (total <= 0L) return -1
+        return ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+    }
+
+    internal fun formatBytesMb(bytes: Long): String =
+        String.format(Locale.US, "%.1f MB", bytes.coerceAtLeast(0L) / (1024.0 * 1024.0))
+
+    fun setAvailable(context: Context, info: AndroidUpdateState.Available?) {
+        _available.value = info
+        if (info == null) {
+            _state.value = InAppUpdateState.Idle
+            cleanupOldApks(context)
+        }
+    }
+
+    fun shouldShowBannerToday(context: Context, info: AndroidUpdateState.Available): Boolean {
+        val prefs = context.getSharedPreferences(BANNER_PREFS, Context.MODE_PRIVATE)
+        return DailyUpdateBannerPolicy.shouldShowToday(
+            latestVersion = info.latest,
+            dismissedVersion = prefs.getString(KEY_DISMISSED_VERSION, null),
+            dismissedDateIso = prefs.getString(KEY_DISMISSED_DATE, null),
+            todayIso = LocalDate.now().toString()
+        )
+    }
+
+    /** Hides the Home update banner for today only — it reappears tomorrow until updated. */
+    fun dismissBannerForToday(context: Context, version: String) {
+        context.getSharedPreferences(BANNER_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_DISMISSED_VERSION, version)
+            .putString(KEY_DISMISSED_DATE, LocalDate.now().toString())
+            .apply()
+        _bannerDismissRevision.value += 1
+    }
+
+    fun canRequestPackageInstalls(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+
+    fun openInstallPermissionSettings(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    /** Re-checks permission after returning from Android Settings so installation can resume smoothly. */
+    fun refreshPermissionState(context: Context) {
+        val current = _state.value
+        if (current is InAppUpdateState.NeedsPermission && current.apkFile.exists() && canRequestPackageInstalls(context)) {
+            _state.value = InAppUpdateState.ReadyToInstall(current.version, current.apkFile)
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        if (_state.value is InAppUpdateState.Downloading) {
+            _state.value = InAppUpdateState.Idle
+        }
+    }
+
+    fun startOrResumeUpdate(
+        context: Context,
+        info: AndroidUpdateState.Available,
+        scope: CoroutineScope
+    ) {
+        val appCtx = context.applicationContext
+        val apkUrl = info.downloadUrl
+        val githubUrl = info.releasePageUrl.takeIf { it.startsWith("https://") }
+            ?: AndroidUpdateChecker.GITHUB_RELEASES_PAGE_URL
+
+        // If already downloaded cleanly for this version, go straight to permission / install.
+        val existing = _state.value
+        if (existing is InAppUpdateState.ReadyToInstall && existing.version == info.latest && existing.apkFile.exists()) {
+            triggerInstallOrRequestPermission(appCtx, info.latest, existing.apkFile, githubUrl)
+            return
+        }
+        if (existing is InAppUpdateState.NeedsPermission && existing.version == info.latest && existing.apkFile.exists()) {
+            triggerInstallOrRequestPermission(appCtx, info.latest, existing.apkFile, githubUrl)
+            return
+        }
+        if (existing is InAppUpdateState.Downloading) return
+
+        if (!isTrustedReleaseUrl(apkUrl)) {
+            _state.value = InAppUpdateState.Failed(
+                version = info.latest,
+                message = "No direct APK asset found for this device.",
+                githubUrl = githubUrl
+            )
+            return
+        }
+
+        val targetFile = apkFileForVersion(appCtx, info.latest)
+        if (targetFile.exists() && targetFile.length() > 1024L * 1024L) {
+            triggerInstallOrRequestPermission(appCtx, info.latest, targetFile, githubUrl)
+            return
+        }
+
+        downloadJob?.cancel()
+        downloadJob = scope.launch {
+            _state.value = InAppUpdateState.Downloading(info.latest, 0, 0L, -1L)
+            try {
+                val downloaded = downloadApk(appCtx, info.latest, apkUrl!!, targetFile)
+                triggerInstallOrRequestPermission(appCtx, info.latest, downloaded, githubUrl)
+            } catch (cancelled: CancellationException) {
+                if (_state.value is InAppUpdateState.Downloading) {
+                    _state.value = InAppUpdateState.Idle
+                }
+                throw cancelled
+            } catch (e: Exception) {
+                _state.value = InAppUpdateState.Failed(
+                    version = info.latest,
+                    message = e.message?.take(120) ?: "Download failed. Try again or use GitHub.",
+                    githubUrl = githubUrl
+                )
+            }
+        }
+    }
+
+    private suspend fun downloadApk(
+        context: Context,
+        version: String,
+        url: String,
+        targetFile: File
+    ): File = withContext(Dispatchers.IO) {
+        val dir = targetFile.parentFile ?: File(context.cacheDir, UPDATES_DIR)
+        if (!dir.exists()) dir.mkdirs()
+        val partFile = File(dir, "${targetFile.name}.part")
+        if (partFile.exists()) partFile.delete()
+
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "FudCast-Android-Updater/$version (+https://github.com/${AndroidUpdateChecker.GITHUB_REPO})")
+            .get()
+            .build()
+
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Server returned HTTP ${response.code}")
+            }
+            val body = response.body
+            val total = body.contentLength()
+            var downloaded = 0L
+            var lastEmitMs = 0L
+            val buffer = ByteArray(64 * 1024)
+
+            body.byteStream().use { input ->
+                FileOutputStream(partFile).use { output ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmitMs >= 100L || (total > 0L && downloaded >= total)) {
+                            lastEmitMs = now
+                            _state.value = InAppUpdateState.Downloading(
+                                version = version,
+                                percent = progressPercent(downloaded, total),
+                                downloadedBytes = downloaded,
+                                totalBytes = total
+                            )
+                        }
+                    }
+                    output.flush()
+                }
+            }
+        }
+
+        if (partFile.length() < 1024L * 1024L) {
+            partFile.delete()
+            throw IllegalStateException("Downloaded APK file looked incomplete.")
+        }
+        if (targetFile.exists()) targetFile.delete()
+        if (!partFile.renameTo(targetFile)) {
+            partFile.copyTo(targetFile, overwrite = true)
+            partFile.delete()
+        }
+        targetFile
+    }
+
+    private fun triggerInstallOrRequestPermission(
+        context: Context,
+        version: String,
+        apkFile: File,
+        githubUrl: String
+    ) {
+        if (!canRequestPackageInstalls(context)) {
+            _state.value = InAppUpdateState.NeedsPermission(version, apkFile, githubUrl)
+            return
+        }
+        _state.value = InAppUpdateState.ReadyToInstall(version, apkFile)
+        launchInstaller(context, apkFile)
+    }
+
+    fun launchInstaller(context: Context, apkFile: File) {
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            apkFile
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    private fun apkFileForVersion(context: Context, version: String): File {
+        val safe = version.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return File(File(context.cacheDir, UPDATES_DIR), "FudCast-$safe.apk")
+    }
+
+    fun cleanupOldApks(context: Context) {
+        val dir = File(context.cacheDir, UPDATES_DIR)
+        if (!dir.exists()) return
+        dir.listFiles()?.forEach { runCatching { it.delete() } }
+    }
+}

@@ -53,6 +53,7 @@ jobs:
             --tests "com.apoorvdarshan.calorietracker.services.ai.AiQuotaTrackerTest" \
             --tests "com.apoorvdarshan.calorietracker.services.ai.PromptSafetyTest" \
             --tests "com.apoorvdarshan.calorietracker.services.update.AndroidUpdateCheckerTest" \
+            --tests "com.apoorvdarshan.calorietracker.services.update.InAppApkUpdaterTest" \
             --tests "com.apoorvdarshan.calorietracker.services.voice.VoiceInstructionsTest" \
             --tests "com.apoorvdarshan.calorietracker.models.WorkoutVoiceAliasesTest" \
             --tests "com.apoorvdarshan.calorietracker.models.EnergyUnitTest" \
