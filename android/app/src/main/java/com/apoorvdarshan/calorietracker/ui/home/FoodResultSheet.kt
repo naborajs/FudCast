@@ -139,7 +139,8 @@ fun FoodResultSheet(
     }
     val state = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { true }
+        // Guard against accidental downward scroll/drag dismissal; Cancel & Back stash the meal as a draft.
+        confirmValueChange = { it != SheetValue.Hidden }
     )
     var name by rememberSaveable(analysis) { mutableStateOf(analysis.name) }
     var servingSizeIsKnown by rememberSaveable(analysis) { mutableStateOf(analysis.servingSizeIsKnown) }
@@ -481,34 +482,20 @@ fun FoodResultSheet(
         }
         SheetReviewToolbar(
             title = stringResource(R.string.sheet_review_food),
-            primaryLabel = stringResource(R.string.action_log),
             secondaryLabel = stringResource(R.string.action_what_if),
-            primaryEnabled = !isSubmitting,
             onCancel = { if (!isSubmitting) onDismiss() },
-            onPrimary = {
-                onSave(
-                    name.trim().ifEmpty { analysis.name },
-                    servingGrams,
-                    servingSizeIsKnown,
-                    scale,
-                    mealType,
-                    if (servingUnitOptions.isEmpty()) null else selectedServingOption.unit,
-                    if (servingUnitOptions.isEmpty()) null else selectedServingQuantity,
-                    editedAnalysis(),
-                    loggedDate.atTime(loggedTime).atZone(zone).toInstant()
-                )
-            },
             onSecondary = { whatIfEntry = previewEntry() }
         )
 
         LazyColumn(
             modifier = Modifier
+                .weight(1f)
                 .fillMaxWidth()
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = { dismissKeyboard() })
                 }
                 .padding(horizontal = AppLayout.SideMargin),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // The emoji stands in when no photo can be read.
@@ -752,6 +739,33 @@ fun FoodResultSheet(
                 }
             }
         }
+        val displayedCalories = scaledInt(editableCalories)
+        val logCtaLabel = if (isSubmitting) {
+            "Logging…"
+        } else if (displayedCalories > 0) {
+            "${stringResource(R.string.action_log)} Meal · ${energyText(displayedCalories)}"
+        } else {
+            "${stringResource(R.string.action_log)} Meal"
+        }
+        SheetBottomPrimaryBar(
+            label = logCtaLabel,
+            loading = isSubmitting,
+            enabled = !isSubmitting,
+            onClick = {
+                dismissKeyboard()
+                onSave(
+                    name.trim().ifEmpty { analysis.name },
+                    servingGrams,
+                    servingSizeIsKnown,
+                    scale,
+                    mealType,
+                    if (servingUnitOptions.isEmpty()) null else selectedServingOption.unit,
+                    if (servingUnitOptions.isEmpty()) null else selectedServingQuantity,
+                    editedAnalysis(),
+                    loggedDate.atTime(loggedTime).atZone(zone).toInstant()
+                )
+            }
+        )
     }
 
     if (showDatePicker) {

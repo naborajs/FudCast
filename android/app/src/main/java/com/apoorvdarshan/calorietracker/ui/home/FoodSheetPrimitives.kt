@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -137,11 +139,11 @@ internal val SheetFieldShape = RoundedCornerShape(AppLayout.FieldCorner)
 @Composable
 internal fun SheetReviewToolbar(
     title: String,
-    primaryLabel: String,
+    primaryLabel: String? = null,
     secondaryLabel: String? = null,
     primaryEnabled: Boolean = true,
     onCancel: () -> Unit,
-    onPrimary: () -> Unit,
+    onPrimary: (() -> Unit)? = null,
     onSecondary: (() -> Unit)? = null
 ) {
     val compact = LocalConfiguration.current.screenWidthDp < 380
@@ -171,7 +173,9 @@ internal fun SheetReviewToolbar(
                     if (secondaryLabel != null && onSecondary != null) {
                         SheetToolbarButton(secondaryLabel, compact, onClick = onSecondary)
                     }
-                    SheetToolbarButton(primaryLabel, compact, main = true, enabled = primaryEnabled, onClick = onPrimary)
+                    if (primaryLabel != null && onPrimary != null) {
+                        SheetToolbarButton(primaryLabel, compact, main = true, enabled = primaryEnabled, onClick = onPrimary)
+                    }
                 }
             }
         } else {
@@ -193,9 +197,79 @@ internal fun SheetReviewToolbar(
                 Spacer(Modifier.width(itemGap))
                 if (secondaryLabel != null && onSecondary != null) {
                     SheetToolbarButton(secondaryLabel, compact, onClick = onSecondary)
-                    Spacer(Modifier.width(itemGap))
+                    if (primaryLabel != null && onPrimary != null) Spacer(Modifier.width(itemGap))
                 }
-                SheetToolbarButton(primaryLabel, compact, main = true, enabled = primaryEnabled, onClick = onPrimary)
+                if (primaryLabel != null && onPrimary != null) {
+                    SheetToolbarButton(primaryLabel, compact, main = true, enabled = primaryEnabled, onClick = onPrimary)
+                }
+            }
+        }
+    }
+}
+
+/** Bold full-width pinned bottom CTA for food review and edit sheets. */
+@Composable
+internal fun SheetBottomPrimaryBar(
+    label: String,
+    loading: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .navigationBarsPadding()
+            .imePadding()
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppLayout.SideMargin, vertical = 12.dp)
+                .heightIn(min = 52.dp)
+                .clip(CircleShape)
+                .background(
+                    if (enabled && !loading) AppColors.Calorie
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                )
+                .clickable(enabled = enabled && !loading, role = Role.Button, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (loading) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                    )
+                    Text(
+                        label,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
+                }
+            } else {
+                Text(
+                    label,
+                    color = if (enabled) AppColors.OnCalorie else sheetGrey,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
             }
         }
     }
@@ -497,17 +571,32 @@ internal fun FoodSummaryCard(
             }
         }
         if (editing != null) {
-            IconButton(onClick = editing.onToggleLock) {
+            val lockLabel = if (unlocked) "Lock" else "Edit"
+            val lockDesc = stringResource(
+                if (unlocked) R.string.nutrition_lock_editing else R.string.nutrition_unlock_editing
+            )
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 40.dp)
+                    .clip(CircleShape)
+                    .background(if (unlocked) AppColors.AccentBlue.copy(alpha = 0.14f) else sheetFill)
+                    .clickable(role = Role.Button, onClick = editing.onToggleLock)
+                    .semantics { contentDescription = lockDesc }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 Icon(
                     if (unlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                    contentDescription = stringResource(
-                        if (unlocked) R.string.nutrition_lock_editing else R.string.nutrition_unlock_editing
-                    ),
-                    tint = if (unlocked) AppColors.Calorie else sheetGrey,
-                    modifier = Modifier
-                        .background(if (unlocked) AppColors.Calorie.copy(alpha = 0.12f) else sheetFill, CircleShape)
-                        .padding(11.dp)
-                        .size(20.dp)
+                    contentDescription = null,
+                    tint = if (unlocked) AppColors.AccentBlue else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    lockLabel,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (unlocked) AppColors.AccentBlue else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
                 )
             }
         }
