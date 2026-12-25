@@ -884,6 +884,12 @@ viewModelScope.launch {
                     reportFoodBlockedByFast()
                     return@launch
                 }
+                withContext(Dispatchers.IO) {
+                    com.apoorvdarshan.calorietracker.data.LocalFoodDatabase.recordMealLogged(
+                        container.appContext,
+                        entry
+                    )
+                }
                 if (reviewSource == null && filenames.isNotEmpty()) {
                     filenames.forEach { filename ->
                         container.imageStore.loadBytes(filename)?.let { bytes ->
@@ -1323,20 +1329,26 @@ viewModelScope.launch {
         mealType: MealType = MealType.currentMeal
     ) {
         viewModelScope.launch {
-            if (!container.foodRepository.addEntry(
-                FoodEntry(
-                    name = name,
-                    calories = calories,
-                    protein = protein,
-                    carbs = carbs,
-                    fat = fat,
-                    fiber = fiber,
-                    timestamp = timestampForSelectedDay(),
-                    source = FoodSource.MANUAL,
-                    mealType = mealType
-                )
-            )) {
+            val manualEntry = FoodEntry(
+                name = name,
+                calories = calories,
+                protein = protein,
+                carbs = carbs,
+                fat = fat,
+                fiber = fiber,
+                timestamp = timestampForSelectedDay(),
+                source = FoodSource.MANUAL,
+                mealType = mealType
+            )
+            if (!container.foodRepository.addEntry(manualEntry)) {
                 reportFoodBlockedByFast()
+            } else {
+                withContext(Dispatchers.IO) {
+                    com.apoorvdarshan.calorietracker.data.LocalFoodDatabase.recordMealLogged(
+                        container.appContext,
+                        manualEntry
+                    )
+                }
             }
         }
     }
