@@ -470,11 +470,13 @@ internal fun UpdateRow(
             val dl = updaterState as? InAppUpdateState.Downloading
             val needsPerm = updaterState is InAppUpdateState.NeedsPermission
             val ready = updaterState is InAppUpdateState.ReadyToInstall
+            val mismatch = updaterState as? InAppUpdateState.SignatureMismatch
             val failed = updaterState as? InAppUpdateState.Failed
             val actionText = when {
                 dl != null -> "Cancel"
                 needsPerm -> "Allow"
                 ready -> "Install"
+                mismatch != null -> "GitHub"
                 failed != null -> "Retry"
                 else -> stringResource(R.string.about_update_action)
             }
@@ -484,6 +486,7 @@ internal fun UpdateRow(
                 dl != null -> "Downloading ${InAppApkUpdater.formatBytesMb(dl.downloadedBytes)}…"
                 needsPerm -> "Allow install permission or download from GitHub"
                 ready -> "Downloaded v${state.latest} · ready to install"
+                mismatch != null -> mismatch.message
                 failed != null -> failed.message
                 else -> stringResource(
                     R.string.about_update_details_format,
@@ -517,11 +520,12 @@ internal fun UpdateRow(
                     when {
                         dl != null -> onCancelDownload()
                         needsPerm -> onAllowInstallPermission()
+                        mismatch != null -> onOpenStore(mismatch.githubUrl)
                         else -> onStartInAppUpdate(state)
                     }
                 }
             )
-            if (needsPerm || failed != null) {
+            if (needsPerm || failed != null || mismatch != null) {
                 SettingsDivider()
                 AboutRow(Icons.Filled.Code, "Get APK from GitHub Releases") {
                     onOpenStore(state.releasePageUrl)
