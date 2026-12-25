@@ -43,7 +43,19 @@ class PendingReviewStateTest {
         // A draft saved before the flag existed decodes without it.
         val legacyJson = json.encodeToString(PendingFoodAnalysisDraft.serializer(), PendingFoodAnalysisDraft(analysis = label))
             .replace(",\"usesSavedBarcodeLabel\":false", "")
-        assertFalse(json.decodeFromString(PendingFoodAnalysisDraft.serializer(), legacyJson).usesSavedBarcodeLabel)
+            .replace(",\"stashed\":false", "")
+        val decodedLegacy = json.decodeFromString(PendingFoodAnalysisDraft.serializer(), legacyJson)
+        assertFalse(decodedLegacy.usesSavedBarcodeLabel)
+        assertFalse(decodedLegacy.stashed)
+    }
+
+    @Test
+    fun stashedDraftRoundTripsAndReportsHasStashedDraftOnlyWhenReviewClosed() {
+        val stashed = roundTrip(PendingFoodAnalysisDraft(analysis = label, source = FoodSource.SNAP_FOOD, stashed = true))
+        assertTrue(stashed.stashed)
+        assertTrue(HomeUiState(stashedDraftAnalysis = stashed.analysis).hasStashedDraft)
+        assertFalse(HomeUiState(stashedDraftAnalysis = stashed.analysis, pendingAnalysis = label).hasStashedDraft)
+        assertFalse(HomeUiState(stashedDraftAnalysis = stashed.analysis, analyzing = true).hasStashedDraft)
     }
 
     @Test

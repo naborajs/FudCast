@@ -101,7 +101,8 @@ fun EditFoodEntrySheet(
 ) {
     val state = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
-        confirmValueChange = { true }
+        // Guard against accidental downward scroll/drag dismissal; Cancel & Back still close cleanly.
+        confirmValueChange = { it != SheetValue.Hidden }
     )
     var currentBaseEntry by remember(entry) { mutableStateOf(entry) }
     val productInfoShown by container.prefs.productInfoShown.collectAsState(initial = false)
@@ -349,17 +350,7 @@ fun EditFoodEntrySheet(
         val noteChanged = noteText.trim() != (currentBaseEntry.customNote ?: "")
         SheetReviewToolbar(
             title = stringResource(R.string.sheet_edit_food),
-            primaryLabel = when {
-                isReprocessing -> stringResource(R.string.edit_reprocessing)
-                noteChanged -> stringResource(R.string.edit_reprocess)
-                else -> stringResource(R.string.action_save)
-            },
-            onCancel = onDismiss,
-            onPrimary = {
-                if (!isReprocessing) {
-                    if (noteChanged) reprocess() else onSave(buildUpdated())
-                }
-            }
+            onCancel = { if (!isReprocessing) onDismiss() }
         )
 
         // Hoist string + composition reads above LazyColumn — its lambda has
@@ -428,7 +419,7 @@ fun EditFoodEntrySheet(
         }
         // The emoji stands in when no photo can be read.
         val hasPhotos = photos?.isEmpty() != true
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -436,7 +427,7 @@ fun EditFoodEntrySheet(
                         detectTapGestures(onTap = { dismissKeyboard() })
                     }
                     .padding(horizontal = AppLayout.SideMargin),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 28.dp),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
             if (hasPhotos) item {
@@ -664,6 +655,19 @@ fun EditFoodEntrySheet(
             }
         }
     }
+    SheetBottomPrimaryBar(
+        label = when {
+            isReprocessing -> stringResource(R.string.edit_reprocessing)
+            noteChanged -> stringResource(R.string.edit_reprocess)
+            else -> stringResource(R.string.action_save)
+        },
+        loading = isReprocessing,
+        enabled = !isReprocessing,
+        onClick = {
+            dismissKeyboard()
+            if (noteChanged) reprocess() else onSave(buildUpdated())
+        }
+    )
     }
 
     if (showDatePicker) {

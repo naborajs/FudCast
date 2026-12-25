@@ -13,7 +13,9 @@ data class PendingFoodAnalysisDraft(
     @Serializable(with = InstantSerializer::class)
     val createdAt: Instant = Instant.now(),
     /** The analysis is the user's saved nutrition label for a barcode Open Food Facts could not use (#485). */
-    val usesSavedBarcodeLabel: Boolean = false
+    val usesSavedBarcodeLabel: Boolean = false,
+    /** True when the user closed/canceled the review sheet without logging; shown as a bottom draft bar instead of auto-reopening. */
+    val stashed: Boolean = false
 ) {
     /** The analysis a restored review shows the saved-label notice for, if any. */
     val savedLabelAnalysis: FoodAnalysis?

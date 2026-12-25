@@ -6,6 +6,8 @@ import com.apoorvdarshan.calorietracker.ui.components.AppMeaning
 import com.apoorvdarshan.calorietracker.ui.components.AppSectionTitle
 import com.apoorvdarshan.calorietracker.ui.components.GlassAlertDialog
 import com.apoorvdarshan.calorietracker.ui.components.HomeUpdateBanner
+import com.apoorvdarshan.calorietracker.ui.components.energyText
+import androidx.compose.ui.text.style.TextOverflow
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -556,6 +558,74 @@ DisposableEffect(lifecycleOwner, vm) {
                             Text(stringResource(R.string.combine_action), fontWeight = FontWeight.SemiBold)
                         }
                     }
+                }
+            } else if (ui.hasStashedDraft) {
+                ui.stashedDraftAnalysis?.let { draft ->
+                val draftEnergy = energyText(draft.calories)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, bottom = BottomNavDockedControlPadding, top = 4.dp)
+                        .shadow(8.dp, RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+                        .clickable { vm.reopenStashedDraft() }
+                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(AppColors.AccentOrange)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            draft.name.ifBlank { "Saved draft" },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "Draft · $draftEnergy · Tap to review",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = 36.dp)
+                            .clip(CircleShape)
+                            .background(AppColors.Calorie)
+                            .clickable(enabled = !ui.foodSaveInProgress) { vm.quickLogStashedDraft() }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "Log it",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AppColors.OnCalorie
+                        )
+                    }
+                    IconButton(
+                        onClick = { vm.discardStashedDraft() },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = "Discard draft",
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 }
             }
         },
@@ -1345,7 +1415,7 @@ DisposableEffect(lifecycleOwner, vm) {
                     timestamp = timestamp
                 )
             },
-            onDismiss = { vm.dismissPending() }
+            onDismiss = { vm.stashPendingAsDraft() }
         )
     }
 
