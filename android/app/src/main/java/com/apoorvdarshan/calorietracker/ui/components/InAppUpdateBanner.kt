@@ -76,6 +76,7 @@ fun HomeUpdateBanner(
         val dl = progressState as? InAppUpdateState.Downloading
         val needsPerm = progressState is InAppUpdateState.NeedsPermission
         val ready = progressState is InAppUpdateState.ReadyToInstall
+        val mismatch = progressState as? InAppUpdateState.SignatureMismatch
         val failed = progressState as? InAppUpdateState.Failed
 
         Surface(
@@ -123,6 +124,7 @@ fun HomeUpdateBanner(
                                     "Downloading ${InAppApkUpdater.formatBytesMb(dl.downloadedBytes)}…"
                                 needsPerm -> "Allow install permission to update in-app, or use GitHub."
                                 ready -> "Ready to install v${info.latest}."
+                                mismatch != null -> mismatch.message
                                 failed != null -> failed.message
                                 else -> "Current v${info.current} · tap Update to install inside the app."
                             },
@@ -172,6 +174,7 @@ fun HomeUpdateBanner(
                         isDownloading -> "Cancel"
                         needsPerm -> "Allow & install"
                         ready -> "Install now"
+                        mismatch != null -> "Get on GitHub"
                         failed != null -> "Retry"
                         else -> "Update"
                     }
@@ -187,6 +190,7 @@ fun HomeUpdateBanner(
                                 when {
                                     isDownloading -> InAppApkUpdater.cancelDownload()
                                     needsPerm -> InAppApkUpdater.openInstallPermissionSettings(context)
+                                    mismatch != null -> AndroidUpdateChecker.openPlayStore(context, mismatch.githubUrl)
                                     else -> InAppApkUpdater.startOrResumeUpdate(context, info, scope)
                                 }
                             }
