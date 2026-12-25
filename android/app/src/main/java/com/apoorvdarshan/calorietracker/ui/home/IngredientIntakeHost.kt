@@ -41,7 +41,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,6 +73,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apoorvdarshan.calorietracker.AppContainer
 import com.apoorvdarshan.calorietracker.R
 import com.apoorvdarshan.calorietracker.data.LocalFoodDatabase
+import com.apoorvdarshan.calorietracker.data.LocalFoodItem
+import kotlin.math.roundToInt
 import com.apoorvdarshan.calorietracker.models.MealIngredient
 import com.apoorvdarshan.calorietracker.models.toMealIngredient
 import com.apoorvdarshan.calorietracker.services.ai.AiError
@@ -344,17 +348,46 @@ private fun LocalIngredientSearchDialog(
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
-    val allItems = remember(ctx) { LocalFoodDatabase.load(ctx) }
+    val bundledItems = remember(ctx) { LocalFoodDatabase.load(ctx) }
+    var memory by remember(ctx) { mutableStateOf(LocalFoodDatabase.readMemory(ctx)) }
     var query by rememberSaveable { mutableStateOf("") }
-    val results = remember(allItems, query) { LocalFoodDatabase.search(allItems, query, limit = 40) }
+    var addingCustom by rememberSaveable { mutableStateOf(false) }
+
+    val hits = remember(bundledItems, memory, query) {
+        LocalFoodDatabase.searchAdaptive(
+            items = bundledItems,
+            query = query,
+            memory = memory,
+            limit = 45
+        )
+    }
+
+    if (addingCustom) {
+        QuickAddCustomFoodDialog(
+            initialName = query.trim(),
+            onSaveAndAdd = { item ->
+                val ingredient = LocalFoodDatabase.saveCustomFood(ctx, item)
+                memory = LocalFoodDatabase.readMemory(ctx)
+                addingCustom = false
+                onPick(ingredient)
+            },
+            onCancel = { addingCustom = false }
+        )
+        return
+    }
 
     FudGlassDialog(onDismissRequest = onDismiss) {
         Text("Indian Food & Ingredient DB", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "${bundledItems.size + memory.customFoods.size} foods · adapts to what you log",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+        )
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
-            placeholder = { Text("Search chapati, dal, paneer, ghee, egg…", fontSize = 13.sp) },
+            placeholder = { Text("Search brinjal fry, begun, dal, paneer, ghee…", fontSize = 13.sp) },
             shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = AppColors.AccentBlue,
@@ -362,18 +395,86 @@ private fun LocalIngredientSearchDialog(
             ),
             modifier = Modifier.fillMaxWidth()
         )
-        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
-            items(results, key = { it.name }) { item ->
-                val sample = item.toIngredient()
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 290.dp)) {
+            if (hits.isEmpty()) {
+                item(key = "empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 18.dp, horizontal = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "No match for \"${query.trim()}\"",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                        )
+                        FudGlassPrimaryButton(
+                            text = "Save \"${query.trim()}\" to your DB",
+                            onClick = { addingCustom = true },
+                            enabled = query.trim().length >= 2
+                        )
+                    }
+                }
+            }
+            items(hits, key = { "${it.item.isCustom}:${it.item.name}" }) { hit ->
+                val item = hit.item
+                val sample = item.toIngredient(hit.preferredGrams)
+                val portionText = if (hit.preferredGrams != item.servingGrams) {
+                    "${hit.preferredGrams.roundToInt()}g (your usual)"
+                } else {
+                    "${item.servingLabel} (${item.servingGrams.roundToInt()}g)"
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onPick(sample) }
-                        .padding(vertical = 10.dp, horizontal = 4.dp)
+                        .clickable {
+                            LocalFoodDatabase.recordSelection(
+                                context = ctx,
+                                ingredient = sample,
+                                category = item.category,
+                                servingLabel = item.servingLabel
+                            )
+                            onPick(sample)
+                        }
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Text(item.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            item.name,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val badge = when {
+                            item.isCustom -> "Your food" to AppColors.AccentBlue
+                            hit.useCount > 0 -> "Used ×${hit.useCount}" to AppColors.AccentOrange
+                            hit.matchedViaSynonym -> "Match" to MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                            else -> null
+                        }
+                        if (badge != null) {
+                            Text(
+                                badge.first,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = badge.second,
+                                modifier = Modifier
+                                    .padding(start = 8.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(badge.second.copy(alpha = 0.12f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     Text(
-                        "${item.servingLabel} (${item.servingGrams.toInt()}g) · ${sample.calories} kcal · P ${sample.protein}g · C ${sample.carbs}g · F ${sample.fat}g",
+                        "$portionText · ${sample.calories} kcal · P ${sample.protein}g · C ${sample.carbs}g · F ${sample.fat}g",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                     )
@@ -381,7 +482,130 @@ private fun LocalIngredientSearchDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             }
         }
-        SheetCancelButton(onDismiss, Modifier.fillMaxWidth())
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { addingCustom = true }) {
+                Text(
+                    if (query.isNotBlank()) "+ Add \"${query.trim().take(18)}\"" else "+ Add custom food",
+                    color = AppColors.AccentBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickAddCustomFoodDialog(
+    initialName: String,
+    onSaveAndAdd: (LocalFoodItem) -> Unit,
+    onCancel: () -> Unit
+) {
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var gramsText by rememberSaveable { mutableStateOf("100") }
+    var kcalText by rememberSaveable { mutableStateOf("") }
+    var proteinText by rememberSaveable { mutableStateOf("0") }
+    var carbsText by rememberSaveable { mutableStateOf("0") }
+    var fatText by rememberSaveable { mutableStateOf("0") }
+
+    val grams = gramsText.toDoubleOrNull()?.takeIf { it > 0.0 }
+    val kcal = kcalText.toDoubleOrNull()?.takeIf { it >= 0.0 }
+    val valid = name.trim().length >= 2 && grams != null && kcal != null
+
+    FudGlassDialog(onDismissRequest = onCancel) {
+        Text("Save Custom Food", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Saved offline on this device so it appears automatically next time you search.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+        )
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Food name") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = gramsText,
+                onValueChange = { gramsText = it },
+                label = { Text("Serving (g)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = kcalText,
+                onValueChange = { kcalText = it },
+                label = { Text("Calories") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = proteinText,
+                onValueChange = { proteinText = it },
+                label = { Text("Protein (g)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = carbsText,
+                onValueChange = { carbsText = it },
+                label = { Text("Carbs (g)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedTextField(
+                value = fatText,
+                onValueChange = { fatText = it },
+                label = { Text("Fat (g)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        FudGlassPrimaryButton(
+            text = "Save to DB & Add",
+            enabled = valid,
+            onClick = {
+                val safeGrams = grams ?: return@FudGlassPrimaryButton
+                val safeKcal = kcal ?: return@FudGlassPrimaryButton
+                val factor = 100.0 / safeGrams
+                val item = LocalFoodItem(
+                    name = name.trim(),
+                    servingLabel = "${safeGrams.roundToInt()}g",
+                    servingGrams = safeGrams,
+                    kcalPer100g = safeKcal * factor,
+                    proteinPer100g = (proteinText.toDoubleOrNull() ?: 0.0) * factor,
+                    carbsPer100g = (carbsText.toDoubleOrNull() ?: 0.0) * factor,
+                    fatPer100g = (fatText.toDoubleOrNull() ?: 0.0) * factor,
+                    fiberPer100g = 0.0,
+                    category = "custom",
+                    isCustom = true
+                )
+                onSaveAndAdd(item)
+            }
+        )
+        SheetCancelButton(onCancel, Modifier.fillMaxWidth())
     }
 }
 
