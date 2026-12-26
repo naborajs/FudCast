@@ -667,10 +667,12 @@ class FoodAnalysisService(
                 throw AiError.Failure(AiErrorKind.DAILY_QUOTA)
             }
 
+            val taskKind = if (imageBytesList.isNotEmpty()) AiTaskKind.PHOTO_SCAN else AiTaskKind.TEXT_ANALYSIS
             var lastError: Throwable? = null
             var lastProvider: AIProvider = candidates.first().provider
             for ((index, candidate) in candidates.withIndex()) {
                 val attempt = index + 1
+                val attemptStartMs = System.currentTimeMillis()
                 val timeout = if (candidate.provider == AIProvider.GEMINI) settings.geminiTimeoutSeconds else settings.requestTimeoutSeconds
                 progress?.onProgress(
                     AnalysisProgressUpdate(
@@ -696,6 +698,15 @@ class FoodAnalysisService(
                     )
                     if (index == 0) validatePrimary?.invoke(text)
                     quotaTracker.recordUsage(candidate.model, estimatedTokens + (text.length / 4))
+                    AiActivityLog.shared.record(
+                        task = taskKind,
+                        provider = candidate.provider.apiKeyBrandName,
+                        model = candidate.model,
+                        usedFallback = index > 0,
+                        primaryModel = candidates.first().model,
+                        latencyMs = System.currentTimeMillis() - attemptStartMs,
+                        success = true
+                    )
                     progress?.onProgress(
                         AnalysisProgressUpdate(
                             stage = AnalysisStage.RESPONDING,
@@ -708,6 +719,16 @@ class FoodAnalysisService(
                 } catch (err: Throwable) {
                     if (err is kotlinx.coroutines.CancellationException) throw err
                     recordQuotaError(candidate.model, err)
+                    AiActivityLog.shared.record(
+                        task = taskKind,
+                        provider = candidate.provider.apiKeyBrandName,
+                        model = candidate.model,
+                        usedFallback = index > 0,
+                        primaryModel = candidates.first().model,
+                        latencyMs = System.currentTimeMillis() - attemptStartMs,
+                        success = false,
+                        errorNote = (err as? AiError)?.kind?.name ?: err.javaClass.simpleName
+                    )
                     lastError = err
                     lastProvider = candidate.provider
                 }
@@ -760,6 +781,8 @@ class FoodAnalysisService(
             }
             throw AiError.PhotoLimit(primaryLimit)
         }
+        val singleTaskKind = if (imageBytesList.isNotEmpty()) AiTaskKind.PHOTO_SCAN else AiTaskKind.TEXT_ANALYSIS
+        val primaryStartMs = System.currentTimeMillis()
         return try {
             if (settings.provider.requiresApiKey && primaryKey.isNullOrEmpty()) throw AiError.NoApiKey
             if (isFudCastProvider && !quotaTracker.canUse(settings.model, estimatedTokens)) {
@@ -779,11 +802,28 @@ class FoodAnalysisService(
             )
             validatePrimary?.invoke(text)
             if (isFudCastProvider) quotaTracker.recordUsage(settings.model, estimatedTokens + (text.length / 4))
+            AiActivityLog.shared.record(
+                task = singleTaskKind,
+                provider = settings.provider.apiKeyBrandName,
+                model = settings.model,
+                usedFallback = false,
+                latencyMs = System.currentTimeMillis() - primaryStartMs,
+                success = true
+            )
             progress?.onProgress(AnalysisProgressUpdate(AnalysisStage.RESPONDING))
             text
         } catch (primaryError: Throwable) {
             if (primaryError is kotlinx.coroutines.CancellationException) throw primaryError
             if (isFudCastProvider) recordQuotaError(settings.model, primaryError)
+            AiActivityLog.shared.record(
+                task = singleTaskKind,
+                provider = settings.provider.apiKeyBrandName,
+                model = settings.model,
+                usedFallback = false,
+                latencyMs = System.currentTimeMillis() - primaryStartMs,
+                success = false,
+                errorNote = (primaryError as? AiError)?.kind?.name ?: primaryError.javaClass.simpleName
+            )
             val fallback = if (imageBytesList.isEmpty()) {
                 currentTextFallbackConfig(settings.provider, settings.model, settings.baseUrl)
                     ?: if (isFudCastProvider) nextFudCastTextFallback(settings.provider, settings.model, estimatedTokens) else null
@@ -802,6 +842,7 @@ class FoodAnalysisService(
                     )
                 )
             }
+            val fallbackStartMs = System.currentTimeMillis()
             try {
                 // A fallback that cannot take the full photo set is no help: surface
                 // the original error rather than analyzing a truncated set.
@@ -824,6 +865,15 @@ class FoodAnalysisService(
                 if (fallback.provider in AIProvider.fudCastProviders) {
                     quotaTracker.recordUsage(fallback.model, estimatedTokens + (text.length / 4))
                 }
+                AiActivityLog.shared.record(
+                    task = singleTaskKind,
+                    provider = fallback.provider.apiKeyBrandName,
+                    model = fallback.model,
+                    usedFallback = true,
+                    primaryModel = settings.model,
+                    latencyMs = System.currentTimeMillis() - fallbackStartMs,
+                    success = true
+                )
                 progress?.onProgress(
                     AnalysisProgressUpdate(
                         stage = AnalysisStage.RESPONDING,
@@ -836,6 +886,16 @@ class FoodAnalysisService(
             } catch (fallbackError: Throwable) {
                 if (fallbackError is kotlinx.coroutines.CancellationException) throw fallbackError
                 if (fallback.provider in AIProvider.fudCastProviders) recordQuotaError(fallback.model, fallbackError)
+                AiActivityLog.shared.record(
+                    task = singleTaskKind,
+                    provider = fallback.provider.apiKeyBrandName,
+                    model = fallback.model,
+                    usedFallback = true,
+                    primaryModel = settings.model,
+                    latencyMs = System.currentTimeMillis() - fallbackStartMs,
+                    success = false,
+                    errorNote = (fallbackError as? AiError)?.kind?.name ?: fallbackError.javaClass.simpleName
+                )
                 throw AiError.BothProvidersFailed(settings.provider, fallback.provider, fallbackError)
             }
         }

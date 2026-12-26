@@ -1375,6 +1375,7 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                 .getSharedPreferences("fudcast_ai_quota", android.content.Context.MODE_PRIVATE)
                 .edit().clear().apply()
             com.apoorvdarshan.calorietracker.services.ai.AiQuotaTracker.shared.reset()
+            com.apoorvdarshan.calorietracker.services.ai.AiActivityLog.shared.clear()
             onComplete()
         }
     }

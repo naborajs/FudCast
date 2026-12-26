@@ -5,6 +5,7 @@
     <exclude domain="file" path="body_progress_photos" />
     <exclude domain="sharedpref" path="fudcast_body_photos.xml" />
     <exclude domain="sharedpref" path="fudcast_ai_quota.xml" />
+    <exclude domain="sharedpref" path="fudcast_ai_activity_log.xml" />
     <exclude domain="sharedpref" path="fudcast_telemetry.xml" />
     <exclude domain="sharedpref" path="fudcast_weekly_checkin.xml" />
     <exclude domain="sharedpref" path="fudcast_local_food_memory.xml" />

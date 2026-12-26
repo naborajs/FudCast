@@ -52,7 +52,16 @@ import com.apoorvdarshan.calorietracker.models.ModelChoice
 import com.apoorvdarshan.calorietracker.models.ModelServers
 import com.apoorvdarshan.calorietracker.models.ModelSlot
 import com.apoorvdarshan.calorietracker.models.OpenRouterReasoningEffort
+import com.apoorvdarshan.calorietracker.services.ai.AiActivityLog
 import com.apoorvdarshan.calorietracker.services.ai.AiQuotaTracker
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import com.apoorvdarshan.calorietracker.services.ondevice.LocalModelId
 import com.apoorvdarshan.calorietracker.ui.components.AppLayout
 import com.apoorvdarshan.calorietracker.ui.components.AppMeaning
@@ -106,7 +115,7 @@ internal fun AiProviderSettings(
     var downloads by remember { mutableStateOf(target == SettingsTarget.DOWNLOADS) }
     var advanced by remember { mutableStateOf(target == SettingsTarget.ADVANCED) }
     var instructions by remember { mutableStateOf(target == SettingsTarget.INSTRUCTIONS) }
-    FudCastRoutingQuotaCard()
+    FudCastRoutingQuotaCard(ui)
     for (primary in listOf(ModelSlot.PHOTO, ModelSlot.TEXT)) {
         SectionCard(
             title = stringResource(primary.group),
@@ -164,28 +173,125 @@ internal fun AiProviderSettings(
 }
 
 @Composable
-private fun FudCastRoutingQuotaCard() {
+private fun FudCastRoutingQuotaCard(ui: SettingsUiState) {
     val tracker = AiQuotaTracker.shared
-    val hydrogen = remember { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_HYDROGEN) }
-    val helium = remember { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_HELIUM) }
-    val flash35 = remember { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_35_FLASH_LITE) }
-    val flash31 = remember { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_31_FLASH_LITE) }
-    SectionCard(title = "FudCast AI Routing & Quotas") {
+    val activityLog = AiActivityLog.shared
+    val entries by activityLog.entries.collectAsState()
+    val stats = remember(entries) { AiActivityLog.computeStats(entries) }
+    var showRecent by remember { mutableStateOf(false) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val timeFmt = remember { DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault()) }
+
+    val hydrogen = remember(entries) { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_HYDROGEN) }
+    val helium = remember(entries) { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_HELIUM) }
+    val flash35 = remember(entries) { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_35_FLASH_LITE) }
+    val flash31 = remember(entries) { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_31_FLASH_LITE) }
+    val textChoice = if (ui.separateTextProviderEnabled) "${stringResource(ui.selectedTextAI.displayNameRes)} · ${ui.selectedTextModel}" else "Same as photo"
+    val photoBackup = if (ui.fallbackEnabled) "${stringResource(ui.fallbackProvider.displayNameRes)} · ${ui.fallbackModel}" else "Auto quota fallback"
+
+    SectionCard(title = "AI Status, Models & Activity") {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = AppLayout.CardPadding, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            RoutingQuotaLine("Chat", "NVIDIA NIM (Unlimited)")
+            RoutingQuotaLine("Photo Primary", "${stringResource(ui.selectedAI.displayNameRes)} · ${ui.selectedModel}")
+            RoutingQuotaLine("Photo Fallback", photoBackup)
+            RoutingQuotaLine("Text / Coach", textChoice)
             RoutingQuotaLine("Voice", "Gemini 4 Live (Free)")
+            SettingsDivider(inset = 0.dp)
             RoutingQuotaLine(
-                "Vision Scan",
-                "Hydrogen/Helium (20 RPD, 5 RPM) → Flash-Lite 3.5 & 3.1 (500 RPD each) → NVIDIA Vision (Unlimited)"
+                "Today's Quotas",
+                "Hydrogen ${hydrogen.replace(" today", "")} · Helium ${helium.replace(" today", "")} · Flash-Lite 3.5: ${flash35.replace(" today", "")} · 3.1: ${flash31.replace(" today", "")} · NVIDIA: Unlimited"
             )
             SettingsDivider(inset = 0.dp)
-            SettingNote(
-                "Today — Hydrogen ${hydrogen.replace(" today", "")} · Helium ${helium.replace(" today", "")} · Flash-Lite 3.5: ${flash35.replace(" today", "")} · 3.1: ${flash31.replace(" today", "")}"
-            )
+            val summaryLine = if (stats.totalCalls == 0) {
+                "No AI calls logged yet."
+            } else {
+                "${stats.totalCalls} calls · ${stats.successRatePercent}% ok · ${stats.fallbackCount} fallbacks · avg ${stats.avgLatencyMs}ms"
+            }
+            RoutingQuotaLine("Activity", summaryLine)
+            stats.lastModel?.let { last ->
+                val whenStr = stats.lastAtMs?.let {
+                    Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(timeFmt)
+                }.orEmpty()
+                RoutingQuotaLine("Last Used", "${stats.lastProvider.orEmpty()} · $last ($whenStr)")
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(
+                    onClick = { showRecent = !showRecent },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        if (showRecent) "Hide log" else "View recent (${entries.size})",
+                        fontSize = 13.sp,
+                        color = AppColors.AccentBlue
+                    )
+                }
+                if (entries.isNotEmpty()) {
+                    TextButton(
+                        onClick = { confirmClear = true },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text("Clear AI logs", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            if (showRecent) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    entries.take(20).forEach { e ->
+                        val dotColor = when {
+                            !e.success -> MaterialTheme.colorScheme.error
+                            e.usedFallback -> AppColors.AccentOrange
+                            else -> AppColors.AccentBlue
+                        }
+                        val whenStr = Instant.ofEpochMilli(e.timestampMs).atZone(ZoneId.systemDefault()).format(timeFmt)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                Modifier
+                                    .padding(top = 5.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "${AiActivityLog.taskLabel(e.task)} · ${e.model}" + if (e.usedFallback) " (fallback)" else "",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "$whenStr · ${e.latencyMs}ms" + (e.errorNote?.let { " · $it" } ?: ""),
+                                    fontSize = 11.sp,
+                                    color = settingsGrey
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (confirmClear) {
+        GlassAlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Clear AI activity logs?") },
+            text = { Text("Removes local model/fallback history entries from this device. Your meals, goals, and API keys stay untouched.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    activityLog.clear()
+                    confirmClear = false
+                }) { Text("Clear", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
     }
 }
 
