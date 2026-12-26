@@ -32,7 +32,8 @@ fun FoodCameraDialog(
     barcodeAvailable: Boolean,
     onCapture: (ByteArray) -> Unit,
     onBarcode: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenGallery: (() -> Unit)? = null
 ) {
     val autoDetect by prefs.autoDetectBarcodes.collectAsState(initial = null)
     val tipSeen by prefs.fudCameraBarcodeTipSeen.collectAsState(initial = null)
@@ -71,6 +72,7 @@ fun FoodCameraDialog(
                 onTipDismissed = { cameraSettingsScope.launch { prefs.setFudCameraBarcodeTipSeen() } },
                 onBarcode = onBarcode
             )
-        } else null
+        } else null,
+        onOpenGallery = onOpenGallery
     )
 }

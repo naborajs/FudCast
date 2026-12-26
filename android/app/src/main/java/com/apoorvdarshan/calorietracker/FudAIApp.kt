@@ -722,6 +722,9 @@ class AppContainer(app: FudAIApp) {
         } else {
             notifications.cancelFastingGoal()
         }
+        runCatching {
+            com.apoorvdarshan.calorietracker.services.SmartMealReminderService.refreshAlarms(appContext)
+        }
     }
 
     private var adaptiveGoalsRefreshInFlight = false

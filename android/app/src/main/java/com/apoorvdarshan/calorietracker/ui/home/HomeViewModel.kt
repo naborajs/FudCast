@@ -950,6 +950,11 @@ viewModelScope.launch {
                         container.appContext,
                         entry
                     )
+                    runCatching {
+                        com.apoorvdarshan.calorietracker.services.SmartMealReminderService.refreshAlarms(
+                            container.appContext
+                        )
+                    }
                 }
                 if (reviewSource == null && filenames.isNotEmpty()) {
                     filenames.forEach { filename ->

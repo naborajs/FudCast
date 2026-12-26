@@ -8,5 +8,6 @@
     <exclude domain="sharedpref" path="fudcast_telemetry.xml" />
     <exclude domain="sharedpref" path="fudcast_weekly_checkin.xml" />
     <exclude domain="sharedpref" path="fudcast_local_food_memory.xml" />
+    <exclude domain="sharedpref" path="fudcast_meal_reminders.xml" />
     <exclude domain="sharedpref" path="fudai_secure_keys.xml" />
 </full-backup-content>

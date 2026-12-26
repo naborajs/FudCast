@@ -474,6 +474,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".services.SmartMealReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".services.FastingGoalReceiver"
             android:exported="false" />
 
