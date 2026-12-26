@@ -164,4 +164,26 @@ class LocalFoodDatabaseTest {
             )
         }
     }
+
+    @Test
+    fun `finds separated fish, chicken leg, mutton cuts, gravies, and global cuisines`() {
+        val items = loadBundled()
+        assertTrue("Expected at least 500 curated foods, got ${items.size}", items.size >= 500)
+
+        assertTrue(LocalFoodDatabase.search(items, "rohu piece").any { it.name.contains("no gravy", ignoreCase = true) || it.name.contains("meat only", ignoreCase = true) })
+        assertTrue(LocalFoodDatabase.search(items, "fish curry gravy").any { it.name.contains("no fish", ignoreCase = true) })
+        assertTrue(LocalFoodDatabase.search(items, "chicken leg piece").any { it.servingLabel.contains("leg piece", ignoreCase = true) })
+        assertTrue(LocalFoodDatabase.search(items, "mutton nalli").any { it.name.contains("Nalli", ignoreCase = true) })
+        assertTrue(LocalFoodDatabase.search(items, "khasir mangsho").any { it.name.contains("Mutton", ignoreCase = true) })
+        assertTrue(LocalFoodDatabase.search(items, "mutton gravy").any { it.name.contains("no meat", ignoreCase = true) })
+        assertTrue(LocalFoodDatabase.search(items, "kaleji").any { it.name.contains("Liver", ignoreCase = true) })
+
+        // Global cuisines
+        assertTrue(LocalFoodDatabase.search(items, "momo").any { it.name.contains("Momo", ignoreCase = true) })
+        assertTrue(LocalFoodDatabase.search(items, "mapo tofu").isNotEmpty())
+        assertTrue(LocalFoodDatabase.search(items, "ramen broth").any { it.name.contains("no noodles", ignoreCase = true) })
+        assertTrue(LocalFoodDatabase.search(items, "salmon nigiri").isNotEmpty())
+        assertTrue(LocalFoodDatabase.search(items, "ribeye steak").isNotEmpty())
+        assertTrue(LocalFoodDatabase.search(items, "marinara sauce").isNotEmpty())
+    }
 }
