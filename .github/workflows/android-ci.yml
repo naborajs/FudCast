@@ -63,6 +63,7 @@ jobs:
             --tests "com.apoorvdarshan.calorietracker.ui.home.YearProgressCalculatorTest" \
             --tests "com.apoorvdarshan.calorietracker.ui.home.PendingReviewStateTest" \
             --tests "com.apoorvdarshan.calorietracker.ui.home.DailyReportCalculatorTest" \
+            --tests "com.apoorvdarshan.calorietracker.ui.components.ContextualLoadingMessagesTest" \
             --tests "com.apoorvdarshan.calorietracker.data.LocalFoodDatabaseTest" \
             --tests "com.apoorvdarshan.calorietracker.models.NutritionGoalParityTest" \
             --tests "com.apoorvdarshan.calorietracker.models.UserProfileGoalFormulaTest" \

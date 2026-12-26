@@ -28,6 +28,7 @@ enum class AiErrorKind(val messageRes: Int, val defaultMessage: String) {
     TRUNCATED(R.string.ai_error_truncated, "The AI response was truncated twice. Try a shorter input or another model."),
     MODEL_TEXT_ONLY(R.string.ai_error_model_text_only, "This AI model only accepts text. Describe the meal or select a model that accepts photos."),
     PHOTO_LIMIT(R.string.ai_error_photo_limit, "The selected AI provider accepts at most 3 photos per request. Keep your selection to that many photos."),
+    NON_FOOD(R.string.ai_error_non_food, "Hey, what are you doing? That doesn't look like food!"),
 
     // Hosted AI (Plus/Pro). The Worker meters and verifies; these map its error codes.
     HOSTED_SUBSCRIPTION_REQUIRED(R.string.hosted_error_subscription_required, "Your free scans are used up. Subscribe to Plus, or switch to your own key in Settings → AI Access."),
@@ -82,6 +83,8 @@ sealed class AiError(val kind: AiErrorKind) : Exception(kind.defaultMessage) {
     /** The selected provider or image fallback cannot take this many photos; the
      *  app rejects the request instead of analyzing a truncated set. */
     class PhotoLimit(val limit: Int) : AiError(AiErrorKind.PHOTO_LIMIT)
+    /** Returned when the model explicitly determines the photo/text contains no food or drink. */
+    class NotFood(val detectedObject: String? = null) : AiError(AiErrorKind.NON_FOOD)
     class BothProvidersFailed(val primary: AIProvider, val fallback: AIProvider, val failure: Throwable) :
         AiError((failure as? AiError)?.kind ?: AiErrorKind.GENERIC)
     /** A Hosted AI Worker error; [code] is the Worker's machine-readable `error` value. */

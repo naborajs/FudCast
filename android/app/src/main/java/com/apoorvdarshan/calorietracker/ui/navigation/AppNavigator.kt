@@ -56,6 +56,9 @@ class AppNavigator(private val today: () -> LocalDate = { LocalDate.now() }) {
     /** Notification action asking Home to launch camera ("camera") or gallery picker ("gallery"). */
     val pendingMealLogAction = MutableStateFlow<String?>(null)
 
+    /** Prefilled prompt sent from Home/Reports so Coach opens ready to advise the user. */
+    val pendingCoachPrompt = MutableStateFlow<String?>(null)
+
     private val _requests = MutableSharedFlow<NavRequest>(extraBufferCapacity = 8)
     val requests: SharedFlow<NavRequest> = _requests.asSharedFlow()
 
@@ -145,5 +148,10 @@ class AppNavigator(private val today: () -> LocalDate = { LocalDate.now() }) {
     fun requestMealLogAction(action: String) {
         pendingMealLogAction.value = action
         showTab(FudAIRoutes.HOME)
+    }
+
+    fun askCoach(prompt: String) {
+        pendingCoachPrompt.value = prompt
+        showTab(FudAIRoutes.COACH)
     }
 }

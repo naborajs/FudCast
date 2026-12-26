@@ -52,12 +52,16 @@ import java.time.LocalDate
 data class SettingsUiState(
     val selectedAI: AIProvider = AIProvider.GEMINI,
     val selectedModel: String = AIProvider.GEMINI.defaultModel,
-    val separateTextProviderEnabled: Boolean = false,
+    val separateTextProviderEnabled: Boolean = true,
     val selectedTextAI: AIProvider = AIProvider.GEMINI,
     val selectedTextModel: String = AIProvider.GEMINI.defaultTextModel,
     val textApiKeyMasked: String = "",
+    val separateCoachProviderEnabled: Boolean = false,
+    val selectedCoachAI: AIProvider = AIProvider.NVIDIA,
+    val selectedCoachModel: String = AIProvider.NVIDIA.defaultTextModel,
+    val coachApiKeyMasked: String = "",
     val openRouterReasoningEffort: OpenRouterReasoningEffort = OpenRouterReasoningEffort.AUTO,
-    val maxResponseTokens: Int = 1024,
+    val maxResponseTokens: Int = 2048,
     val aiRequestTimeoutSeconds: Int = AIProvider.DEFAULT_REQUEST_TIMEOUT_SECONDS,
     val selectedSpeech: SpeechProvider = SpeechProvider.NATIVE,
     val selectedSpeechLanguage: SpeechLanguage = SpeechLanguage.defaultFor(SpeechProvider.NATIVE),
@@ -256,6 +260,9 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
             val separateTextEnabled = container.prefs.separateTextProviderEnabled.first()
             val textProvider = container.prefs.selectedTextAIProvider.first()
             val textModel = textProvider.supportedTextModelOrDefault(container.prefs.selectedTextAIModel.first())
+            val separateCoachEnabled = container.prefs.separateCoachProviderEnabled.first()
+            val coachProvider = container.prefs.selectedCoachAIProvider.first()
+            val coachModel = coachProvider.supportedTextModelOrDefault(container.prefs.selectedCoachAIModel.first())
             val speech = container.prefs.selectedSpeechProvider.first()
             val speechLanguage = container.prefs.selectedSpeechLanguage(speech).first()
             val speechFallbackEnabled = container.prefs.speechFallbackEnabled.first()
@@ -335,6 +342,10 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                     separateTextProviderEnabled = separateTextEnabled,
                     selectedTextAI = textProvider,
                     selectedTextModel = textModel,
+                    separateCoachProviderEnabled = separateCoachEnabled,
+                    selectedCoachAI = coachProvider,
+                    selectedCoachModel = coachModel,
+                    coachApiKeyMasked = maskKey(container.keyStore.apiKey(coachProvider)),
                     textApiKeyMasked = textMasked,
                     maxResponseTokens = maxTokens,
                     openRouterReasoningEffort = openRouterReasoningEffort,
@@ -478,6 +489,21 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
      * then persists the selected provider, model, and API key independently, so the one-shot
      * values loaded in [init] can otherwise remain stale until the process restarts (issue #170).
      */
+    fun setCoachModelChoice(enabled: Boolean, provider: AIProvider? = null, model: String? = null) {
+        viewModelScope.launch {
+            val state = _ui.value
+            val p = provider ?: state.selectedCoachAI
+            val m = p.supportedTextModelOrDefault(model ?: if (provider != null) p.defaultTextModel else state.selectedCoachModel)
+            container.prefs.setCoachModelChoice(p, m, enabled)
+            _ui.value = _ui.value.copy(
+                separateCoachProviderEnabled = enabled,
+                selectedCoachAI = p,
+                selectedCoachModel = m,
+                coachApiKeyMasked = maskKey(container.keyStore.apiKey(p))
+            )
+        }
+    }
+
     fun refreshAiConfiguration() {
         viewModelScope.launch {
             container.prefs.migrateMatchingSpeechProviderIfNeeded()
@@ -487,6 +513,9 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
             val textEnabled = container.prefs.separateTextProviderEnabled.first()
             val textProvider = container.prefs.selectedTextAIProvider.first()
             val textModel = textProvider.supportedTextModelOrDefault(container.prefs.selectedTextAIModel.first())
+            val coachEnabled = container.prefs.separateCoachProviderEnabled.first()
+            val coachProvider = container.prefs.selectedCoachAIProvider.first()
+            val coachModel = coachProvider.supportedTextModelOrDefault(container.prefs.selectedCoachAIModel.first())
             val speechProvider = container.prefs.selectedSpeechProvider.first()
             val speechFallbackProvider = container.prefs.selectedSpeechFallbackProvider.first()
             _ui.value = _ui.value.copy(
@@ -497,6 +526,10 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                 selectedTextAI = textProvider,
                 selectedTextModel = textModel,
                 textApiKeyMasked = maskKey(container.keyStore.apiKey(textProvider)),
+                separateCoachProviderEnabled = coachEnabled,
+                selectedCoachAI = coachProvider,
+                selectedCoachModel = coachModel,
+                coachApiKeyMasked = maskKey(container.keyStore.apiKey(coachProvider)),
                 selectedSpeech = speechProvider,
                 selectedSpeechLanguage = container.prefs.selectedSpeechLanguage(speechProvider).first(),
                 speechApiKeyMasked = maskKey(container.keyStore.speechApiKey(speechProvider)),
@@ -582,6 +615,7 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
             providerKeyRevision = state.providerKeyRevision + 1,
             apiKeyMasked = maskKey(store.apiKey(state.selectedAI)),
             textApiKeyMasked = maskKey(store.apiKey(state.selectedTextAI)),
+            coachApiKeyMasked = maskKey(store.apiKey(state.selectedCoachAI)),
             fallbackApiKeyMasked = maskKey(store.apiKey(state.fallbackProvider)),
             textFallbackApiKeyMasked = maskKey(store.apiKey(state.textFallbackProvider)),
             speechApiKeyMasked = maskKey(store.speechApiKey(state.selectedSpeech)),

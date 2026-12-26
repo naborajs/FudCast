@@ -1289,6 +1289,28 @@ class PreferencesStore(
         ds.edit { it[Keys.SEPARATE_TEXT_PROVIDER_ENABLED] = enabled }
     }
 
+    val separateCoachProviderEnabled: Flow<Boolean> = ds.data.map {
+        it[Keys.SEPARATE_COACH_PROVIDER_ENABLED] ?: false
+    }
+    suspend fun setSeparateCoachProviderEnabled(enabled: Boolean) {
+        ds.edit { it[Keys.SEPARATE_COACH_PROVIDER_ENABLED] = enabled }
+    }
+
+    val selectedCoachAIProvider: Flow<AIProvider> = ds.data.map { prefs ->
+        storedAIProvider(prefs[Keys.SELECTED_COACH_AI_PROVIDER]) ?: AIProvider.NVIDIA
+    }
+    val selectedCoachAIModel: Flow<String> = ds.data.map { prefs ->
+        val p = storedAIProvider(prefs[Keys.SELECTED_COACH_AI_PROVIDER]) ?: AIProvider.NVIDIA
+        p.supportedTextModelOrDefault(prefs[Keys.SELECTED_COACH_AI_MODEL])
+    }
+    suspend fun setCoachModelChoice(provider: AIProvider, model: String, enabled: Boolean = true) {
+        ds.edit { prefs ->
+            prefs[Keys.SEPARATE_COACH_PROVIDER_ENABLED] = enabled
+            prefs[Keys.SELECTED_COACH_AI_PROVIDER] = provider.name
+            prefs[Keys.SELECTED_COACH_AI_MODEL] = model
+        }
+    }
+
     val selectedTextAIProvider: Flow<AIProvider> = ds.data.map {
         val raw = it[Keys.SELECTED_TEXT_AI_PROVIDER]
         executableAIProviderOrDefault(
@@ -1521,7 +1543,7 @@ class PreferencesStore(
         ds.edit { it[Keys.OPENROUTER_REASONING_EFFORT] = value.value }
     }
 
-    val maxResponseTokens: Flow<Int> = ds.data.map { it[Keys.MAX_RESPONSE_TOKENS] ?: 1024 }
+    val maxResponseTokens: Flow<Int> = ds.data.map { it[Keys.MAX_RESPONSE_TOKENS] ?: 2048 }
     suspend fun setMaxResponseTokens(v: Int) { ds.edit { it[Keys.MAX_RESPONSE_TOKENS] = v.coerceAtLeast(1) } }
 
     /** Timeout for local/custom AI endpoints. Cloud providers retain the standard client timeout. */
@@ -1620,7 +1642,7 @@ class PreferencesStore(
      */
     suspend fun foodAiCallSettings(forImages: Boolean): FoodAiCallSettings {
         val prefs = ds.data.first()
-        val useSeparateText = !forImages && (prefs[Keys.SEPARATE_TEXT_PROVIDER_ENABLED] ?: false)
+        val useSeparateText = !forImages && (prefs[Keys.SEPARATE_TEXT_PROVIDER_ENABLED] ?: true)
         val primary = if (useSeparateText) {
             executableAIProviderOrDefault(
                 storedAIProvider(prefs[Keys.SELECTED_TEXT_AI_PROVIDER]),
@@ -1654,7 +1676,7 @@ class PreferencesStore(
             provider = primary,
             model = model,
             baseUrl = custom ?: primary.baseUrl,
-            maxTokens = prefs[Keys.MAX_RESPONSE_TOKENS] ?: 1024,
+            maxTokens = prefs[Keys.MAX_RESPONSE_TOKENS] ?: 2048,
             requestTimeoutSeconds = AIProvider.normalizedRequestTimeoutSeconds(
                 prefs[Keys.AI_REQUEST_TIMEOUT_SECONDS] ?: AIProvider.DEFAULT_REQUEST_TIMEOUT_SECONDS
             ),
@@ -2446,6 +2468,9 @@ class PreferencesStore(
         val SEPARATE_TEXT_PROVIDER_ENABLED = booleanPreferencesKey("separateTextProviderEnabled")
         val SELECTED_TEXT_AI_PROVIDER = stringPreferencesKey("selectedTextAIProvider")
         val SELECTED_TEXT_AI_MODEL = stringPreferencesKey("selectedTextAIModel")
+        val SEPARATE_COACH_PROVIDER_ENABLED = booleanPreferencesKey("separateCoachProviderEnabled")
+        val SELECTED_COACH_AI_PROVIDER = stringPreferencesKey("selectedCoachAIProvider")
+        val SELECTED_COACH_AI_MODEL = stringPreferencesKey("selectedCoachAIModel")
         val GEMINI_MODEL_MIGRATION_VERSION = intPreferencesKey("geminiModelMigrationVersion")
         val AI_MODEL_REGISTRY_MIGRATION_VERSION = intPreferencesKey("aiModelRegistryMigrationVersion")
         val OPENROUTER_REASONING_EFFORT = stringPreferencesKey("openRouterReasoningEffort")

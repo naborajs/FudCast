@@ -131,16 +131,17 @@ class ChatService(
             }
         }
 
-        val useSeparateTextProvider = imageBytes == null && prefs.separateTextProviderEnabled.first()
-        val provider = if (useSeparateTextProvider) {
-            prefs.selectedTextAIProvider.first()
-        } else {
-            prefs.selectedAIProvider.first()
+        val useSeparateCoachProvider = imageBytes == null && prefs.separateCoachProviderEnabled.first()
+        val useSeparateTextProvider = imageBytes == null && !useSeparateCoachProvider && prefs.separateTextProviderEnabled.first()
+        val provider = when {
+            useSeparateCoachProvider -> prefs.selectedCoachAIProvider.first()
+            useSeparateTextProvider -> prefs.selectedTextAIProvider.first()
+            else -> prefs.selectedAIProvider.first()
         }
-        val model = if (useSeparateTextProvider) {
-            provider.supportedTextModelOrDefault(prefs.selectedTextAIModel.first())
-        } else {
-            provider.supportedModelOrDefault(prefs.selectedAIModel.first())
+        val model = when {
+            useSeparateCoachProvider -> provider.supportedTextModelOrDefault(prefs.selectedCoachAIModel.first())
+            useSeparateTextProvider -> provider.supportedTextModelOrDefault(prefs.selectedTextAIModel.first())
+            else -> provider.supportedModelOrDefault(prefs.selectedAIModel.first())
         }
         val baseUrl = prefs.customBaseUrl(provider).first()?.takeIf { it.isNotEmpty() } ?: provider.baseUrl
         val apiKey = keyStore.apiKey(provider)

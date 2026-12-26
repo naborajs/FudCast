@@ -944,6 +944,23 @@ DisposableEffect(lifecycleOwner, vm) {
                 }
             }
 
+            item(key = "home-daily-review-last-days") {
+                val workoutSessions by container.workoutRepository.completedSessions.collectAsState(initial = emptyList())
+                val allWaters by container.waterRepository.entries.collectAsState(initial = emptyList())
+                LastDaysSummaryCard(
+                    selectedDate = selectedDate,
+                    today = today,
+                    allEntries = allEntries,
+                    allWaters = allWaters,
+                    allWorkouts = workoutSessions,
+                    profile = ui.profile,
+                    waterGoalMl = ui.waterDailyGoalMl,
+                    onOpenReport = { date, tab -> reportSheetState = date to tab },
+                    onAskCoach = { prompt -> container.navigator.askCoach(prompt) },
+                    modifier = Modifier.padding(horizontal = AppLayout.SideMargin).padding(top = 14.dp)
+                )
+            }
+
             item(key = "home-year-progress") {
                 val zone = remember { ZoneId.systemDefault() }
                 val loggedDates = remember(allEntries) {
@@ -1415,14 +1432,30 @@ DisposableEffect(lifecycleOwner, vm) {
             waterUnit = ui.waterUnit,
             weightMetric = ui.weightMetric,
             today = today,
+            onAskCoach = { prompt -> container.navigator.askCoach(prompt) },
             onDismiss = { reportSheetState = null }
         )
     }
 
     if (ui.analyzing) {
+        val loadingCtx = remember(ui.caloriesToday, ui.proteinToday, ui.waterTodayMl, ui.todayEntries.size, ui.pendingImageBytes, ui.profile) {
+            val goal = ui.profile?.effectiveCalories ?: 2000
+            val pGoal = ui.profile?.proteinGoal?.toDouble() ?: 100.0
+            com.apoorvdarshan.calorietracker.ui.components.LoadingContext(
+                caloriesConsumed = ui.caloriesToday,
+                calorieGoal = goal,
+                proteinConsumed = ui.proteinToday,
+                proteinGoal = pGoal,
+                waterMl = ui.waterTodayMl,
+                streakDays = HomeStreakCalculator.computeStreak(allEntries, today, ZoneId.systemDefault()).currentDays,
+                mealCount = ui.todayEntries.size,
+                isPhoto = ui.pendingImageBytes != null
+            )
+        }
         AnalyzingOverlay(
             imageBytes = ui.pendingImageBytes,
             progress = ui.analysisProgress,
+            loadingContext = loadingCtx,
             onCancel = vm::cancelAnalysis
         )
     }
@@ -1479,6 +1512,25 @@ DisposableEffect(lifecycleOwner, vm) {
                 onPrimary = { confirmLabelReplacement = false; startLabelCapture() },
                 dismissText = stringResource(R.string.action_cancel),
                 onDismiss = { confirmLabelReplacement = false }
+            )
+        }
+    } else if (ui.nonFoodMessage != null) {
+        val funnyMsg = ui.nonFoodMessage ?: ""
+        FudGlassDialog(onDismissRequest = vm::dismissNonFood) {
+            Text(
+                "Hey, what are you doing?",
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(funnyMsg, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f))
+            FudGlassDialogActions(
+                primaryText = "Snap actual food",
+                onPrimary = {
+                    vm.dismissNonFood()
+                    openCamera(resume = false)
+                },
+                dismissText = "Okay, my bad",
+                onDismiss = vm::dismissNonFood
             )
         }
     } else ui.error?.let { err ->

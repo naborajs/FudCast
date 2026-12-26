@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -365,7 +367,8 @@ internal fun FudAINavHost(
         }
     ) { _ ->
         Box(Modifier.fillMaxSize().glassBackdrop(glassBackdrop, MaterialTheme.colorScheme.background)) {
-            // Smooth iOS-like directional transitions for both tab switches and nested pushes/pops.
+            // Smooth iOS-like directional transitions clipped to the phone's physical corner radius.
+            val deviceCorner = com.apoorvdarshan.calorietracker.ui.components.rememberDeviceCornerRadius()
             fun betweenTabs(from: NavBackStackEntry, to: NavBackStackEntry) =
                 listOf(from, to).all { entry -> BottomTabs.any { it.route == entry.destination.route } }
             fun tabForward(from: NavBackStackEntry, to: NavBackStackEntry): Boolean {
@@ -376,49 +379,53 @@ internal fun FudAINavHost(
             NavHost(
                 navController = nav,
                 startDestination = if (startOnboarding) FudAIRoutes.ONBOARDING else FudAIRoutes.HOME,
+                modifier = Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(deviceCorner)),
                 enterTransition = {
                     if (betweenTabs(initialState, targetState)) {
                         val dir = if (tabForward(initialState, targetState)) 1 else -1
                         fadeIn(tween(200, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = 420f)) { w -> dir * (w / 16) } +
-                            scaleIn(tween(200, easing = FastOutSlowInEasing), initialScale = 0.98f)
+                            slideInHorizontally(spring(dampingRatio = 0.84f, stiffness = 400f)) { w -> dir * (w / 16) } +
+                            scaleIn(spring(dampingRatio = 0.82f, stiffness = 360f), initialScale = 0.96f)
                     } else {
                         fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(spring(dampingRatio = 0.84f, stiffness = 380f)) { w -> w / 4 } +
-                            scaleIn(tween(240, easing = FastOutSlowInEasing), initialScale = 0.98f)
+                            slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 360f)) { w -> w / 4 } +
+                            scaleIn(spring(dampingRatio = 0.82f, stiffness = 360f), initialScale = 0.96f)
                     }
                 },
                 exitTransition = {
                     if (betweenTabs(initialState, targetState)) {
                         val dir = if (tabForward(initialState, targetState)) -1 else 1
                         fadeOut(tween(150, easing = FastOutSlowInEasing)) +
-                            slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { w -> dir * (w / 24) }
+                            slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { w -> dir * (w / 24) } +
+                            scaleOut(tween(180, easing = FastOutSlowInEasing), targetScale = 0.96f)
                     } else {
                         fadeOut(tween(180, easing = FastOutSlowInEasing)) +
-                            slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { w -> -w / 10 }
+                            slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { w -> -w / 10 } +
+                            scaleOut(tween(220, easing = FastOutSlowInEasing), targetScale = 0.96f)
                     }
                 },
                 popEnterTransition = {
                     if (betweenTabs(initialState, targetState)) {
                         val dir = if (tabForward(initialState, targetState)) 1 else -1
                         fadeIn(tween(200, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = 420f)) { w -> dir * (w / 16) } +
-                            scaleIn(tween(200, easing = FastOutSlowInEasing), initialScale = 0.98f)
+                            slideInHorizontally(spring(dampingRatio = 0.84f, stiffness = 400f)) { w -> dir * (w / 16) } +
+                            scaleIn(spring(dampingRatio = 0.82f, stiffness = 360f), initialScale = 0.96f)
                     } else {
                         fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                            slideInHorizontally(spring(dampingRatio = 0.84f, stiffness = 380f)) { w -> -w / 10 } +
-                            scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.98f)
+                            slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 360f)) { w -> -w / 10 } +
+                            scaleIn(spring(dampingRatio = 0.82f, stiffness = 360f), initialScale = 0.96f)
                     }
                 },
                 popExitTransition = {
                     if (betweenTabs(initialState, targetState)) {
                         val dir = if (tabForward(initialState, targetState)) -1 else 1
                         fadeOut(tween(150, easing = FastOutSlowInEasing)) +
-                            slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { w -> dir * (w / 24) }
+                            slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { w -> dir * (w / 24) } +
+                            scaleOut(tween(180, easing = FastOutSlowInEasing), targetScale = 0.96f)
                     } else {
                         fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                            slideOutHorizontally(spring(dampingRatio = 0.86f, stiffness = 400f)) { w -> w / 4 } +
-                            scaleOut(tween(200, easing = FastOutSlowInEasing), targetScale = 0.98f)
+                            slideOutHorizontally(spring(dampingRatio = 0.84f, stiffness = 380f)) { w -> w / 4 } +
+                            scaleOut(spring(dampingRatio = 0.82f, stiffness = 360f), targetScale = 0.96f)
                     }
                 }
             ) {
@@ -557,7 +564,14 @@ internal fun FudAINavHost(
  */
 @Composable
 private fun TabInset(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    val corner = com.apoorvdarshan.calorietracker.ui.components.rememberDeviceCornerRadius()
+    Column(
+        Modifier
+            .fillMaxSize()
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(corner))
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+    ) {
         Box(Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars)) { content() }
     }
 }
