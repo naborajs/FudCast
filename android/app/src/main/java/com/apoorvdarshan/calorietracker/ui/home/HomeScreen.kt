@@ -447,6 +447,14 @@ DisposableEffect(lifecycleOwner, vm) {
         editingEntry = entry
         container.navigator.pendingFoodEntry.value = null
     }
+    var reportSheetState by remember { mutableStateOf<Pair<LocalDate, String>?>(null) }
+    val pendingReport by container.navigator.pendingReportRequest.collectAsState()
+    LaunchedEffect(pendingReport) {
+        val req = pendingReport ?: return@LaunchedEffect
+        vm.setSelectedDate(req.first)
+        reportSheetState = req
+        container.navigator.pendingReportRequest.value = null
+    }
 
     // The plans, once, after the food of the last free scan: over Home alone, so nothing else
     // may have taken the screen (every dialog, sheet and system prompt takes the focus).
@@ -662,7 +670,12 @@ DisposableEffect(lifecycleOwner, vm) {
             // Week strip — verbatim port of WeekEnergyStrip in HomeComponents.swift,
             // with horizontal pagination across 53 weeks of history and the days that can be planned.
             item {
-                DiaryDateHeader(selectedDate, today, onPick = pickDay)
+                DiaryDateHeader(
+                    selectedDate,
+                    today,
+                    onPick = pickDay,
+                    onOpenReport = { reportSheetState = selectedDate to "daily" }
+                )
                 Box(Modifier.padding(horizontal = 16.dp, vertical = if (barStyle == MacroBarStyle.HORIZONTAL) 0.dp else 4.dp)) {
                     WeekEnergyStrip(
                         selectedDate = selectedDate,
@@ -1370,6 +1383,26 @@ DisposableEffect(lifecycleOwner, vm) {
             aminoAcidsEnabled = ui.aminoAcidEstimatesEnabled,
             onHomeTopNutrientsChange = vm::setHomeTopNutrients,
             onDismiss = { showNutritionDetail = false }
+        )
+    }
+
+    reportSheetState?.let { (reportDate, reportTab) ->
+        val allWaters by container.waterRepository.entries.collectAsState(initial = emptyList())
+        val allWorkouts by container.workoutRepository.completedSessions.collectAsState(initial = emptyList())
+        val allWeights by container.weightRepository.entries.collectAsState(initial = emptyList())
+        DailyReportSheet(
+            initialDate = reportDate,
+            initialTab = reportTab,
+            allFoods = allEntries,
+            allWaters = allWaters,
+            allWorkouts = allWorkouts,
+            allWeights = allWeights,
+            profile = ui.profile,
+            waterGoalMl = ui.waterDailyGoalMl,
+            waterUnit = ui.waterUnit,
+            weightMetric = ui.weightMetric,
+            today = today,
+            onDismiss = { reportSheetState = null }
         )
     }
 
