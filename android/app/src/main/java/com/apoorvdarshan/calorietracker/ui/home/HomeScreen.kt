@@ -1432,6 +1432,32 @@ DisposableEffect(lifecycleOwner, vm) {
             waterUnit = ui.waterUnit,
             weightMetric = ui.weightMetric,
             today = today,
+            imageStore = container.imageStore,
+            onVerifyDay = { dayEntries, onProgress ->
+                val usualMeals = allEntries
+                    .groupBy { it.timestamp.atZone(ZoneId.systemDefault()).toLocalDate() }
+                    .values
+                    .takeIf { it.isNotEmpty() }
+                    ?.map { it.size }
+                    ?.average()
+                    ?.let { kotlin.math.round(it).toInt() }
+                    ?: dayEntries.size.coerceAtLeast(1)
+                dayEntries.mapIndexed { idx, entry ->
+                    onProgress(idx + 1, dayEntries.size)
+                    val imgs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        entry.allImageFilenames.take(3).mapNotNull { container.imageStore.loadBytes(it) }
+                    }
+                    container.foodAnalysis.verifyLoggedMeal(
+                        entry = entry,
+                        images = imgs,
+                        profile = ui.profile,
+                        usualMealsPerDay = usualMeals
+                    )
+                }
+            },
+            onApplyVerified = { updatedEntries ->
+                updatedEntries.forEach { container.foodRepository.updateEntry(it) }
+            },
             onAskCoach = { prompt -> container.navigator.askCoach(prompt) },
             onDismiss = { reportSheetState = null }
         )
