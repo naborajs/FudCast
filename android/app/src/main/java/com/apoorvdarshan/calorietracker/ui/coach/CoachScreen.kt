@@ -168,6 +168,12 @@ fun CoachScreen(container: AppContainer) {
     val vm: CoachViewModel = viewModel(factory = CoachViewModel.Factory(container))
     val ui by vm.ui.collectAsState()
     var input by remember { mutableStateOf("") }
+    val pendingCoachPrompt by container.navigator.pendingCoachPrompt.collectAsState()
+    LaunchedEffect(pendingCoachPrompt) {
+        val prompt = pendingCoachPrompt ?: return@LaunchedEffect
+        input = prompt
+        container.navigator.pendingCoachPrompt.value = null
+    }
     var attachedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
     var showCameraCapture by remember { mutableStateOf(false) }
     // Always enter at the newest end, not at a saved offset in older history.

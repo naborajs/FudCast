@@ -1,5 +1,18 @@
 package com.apoorvdarshan.calorietracker.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.apoorvdarshan.calorietracker.ui.components.rememberDeviceCornerRadius
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
@@ -530,9 +543,23 @@ fun SettingsScreen(
         // The page scrolls on under the tab bar to the bottom edge.
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
     ) { padding ->
-        if (selectedCategory == null) {
+        val deviceCorner = rememberDeviceCornerRadius()
+        AnimatedContent(
+            targetState = selectedCategory,
+            transitionSpec = {
+                val forward = targetState != null
+                val enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = 420f)) { w -> if (forward) w / 6 else -w / 8 } +
+                    scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.97f)
+                val exit = fadeOut(tween(170, easing = FastOutSlowInEasing)) +
+                    slideOutHorizontally(tween(190, easing = FastOutSlowInEasing)) { w -> if (forward) -w / 10 else w / 6 }
+                enter togetherWith exit
+            },
+            label = "settingsCategoryTransition"
+        ) { activeCategory ->
+        if (activeCategory == null) {
             Column(
-                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                Modifier.fillMaxSize().clip(RoundedCornerShape(deviceCorner)).padding(padding).consumeWindowInsets(padding).imePadding()
                     .padding(horizontal = 16.dp).padding(top = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -551,11 +578,11 @@ fun SettingsScreen(
                     }
                 }
             }
-            return@Scaffold
-        }
+        } else {
         Column(
             Modifier
                 .fillMaxSize()
+                .clip(RoundedCornerShape(deviceCorner))
                 .padding(padding)
                 .verticalScroll(settingsDetailScrollState)
                 .padding(16.dp)
@@ -563,24 +590,24 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             SettingsCategoryHeader(
-                category = selectedCategory!!,
+                category = activeCategory,
                 onBack = { selectedCategory = null }
             )
 
             // A fresh activity gets a new ViewModel whose snapshot is still loading; wait
             // for it rather than briefly showing every switch at its default. Pages that
             // load their own data (voice, AI Access, About) don't wait on it.
-            if (!ui.settingsLoaded && selectedCategory!!.readsSettingsSnapshot) {
+            if (!ui.settingsLoaded && activeCategory.readsSettingsSnapshot) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
                 return@Column
             }
-            if (selectedCategory == SettingsCategory.PERSONAL_INFO) {
+            if (activeCategory == SettingsCategory.PERSONAL_INFO) {
                 PersonalInfoSettings(ui, vm, nav, latestMeasurement) { sheet = it }
             }
 
-            if (selectedCategory == SettingsCategory.GOALS_NUTRITION) {
+            if (activeCategory == SettingsCategory.GOALS_NUTRITION) {
                 GoalSettings(
                     ui, vm, nav, learnedMaintenance,
                     onHealthEnergyGoalsToggle = ::onHealthEnergyGoalsToggle,
@@ -589,7 +616,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.APP_PREFERENCES) {
+            if (activeCategory == SettingsCategory.APP_PREFERENCES) {
                 AppPreferenceSettings(
                     ui, vm, nav, container, settingsScope,
                     hideVoiceShortcut = hideVoiceShortcut,
@@ -599,7 +626,7 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.TRACKING_NOTIFICATIONS) {
+            if (activeCategory == SettingsCategory.TRACKING_NOTIFICATIONS) {
                 TrackingSettings(
                     ui, vm, container,
                     onNotificationsToggle = ::onNotificationsToggle,
@@ -609,23 +636,30 @@ fun SettingsScreen(
                 )
             }
 
-            if (selectedCategory == SettingsCategory.WORKOUT) {
+            if (activeCategory == SettingsCategory.WORKOUT) {
                 WorkoutSettings(ui, vm)
             }
 
-            if (selectedCategory == SettingsCategory.AI_ACCESS) {
+            if (activeCategory == SettingsCategory.AI_ACCESS) {
                 AiAccessSettings(container)
             }
 
-            if (selectedCategory == SettingsCategory.AI_PROVIDERS) {
-                AiProviderSettings(ui, vm, geminiTimeout, { selectedCategory = SettingsCategory.AI_ACCESS }) { sheet = it }
+            if (activeCategory == SettingsCategory.AI_PROVIDERS) {
+                AiProviderSettings(
+                    ui = ui,
+                    vm = vm,
+                    geminiTimeout = geminiTimeout,
+                    openAccess = { selectedCategory = SettingsCategory.AI_ACCESS },
+                    openSpeech = { selectedCategory = SettingsCategory.SPEECH_TO_TEXT },
+                    openVoice = { selectedCategory = SettingsCategory.VOICE_ASSISTANT }
+                ) { sheet = it }
             }
 
-            if (selectedCategory == SettingsCategory.SPEECH_TO_TEXT) {
+            if (activeCategory == SettingsCategory.SPEECH_TO_TEXT) {
                 SpeechProviderSettings(ui, vm)
             }
 
-            if (selectedCategory == SettingsCategory.VOICE_ASSISTANT) {
+            if (activeCategory == SettingsCategory.VOICE_ASSISTANT) {
                 VoiceAssistantSettings(
                     container = container,
                     onOpenAiProviders = {
@@ -636,7 +670,7 @@ fun SettingsScreen(
             }
 
             // Section 6 — Health & Data (matches iOS Section "Health & Data")
-            if (selectedCategory == SettingsCategory.HEALTH_DATA) {
+            if (activeCategory == SettingsCategory.HEALTH_DATA) {
             SectionCard {
                 ToggleRow(stringResource(R.string.settings_health_connect), ui.healthConnectEnabled, icon = Icons.Outlined.Favorite,
                     color = AppMeaning.Body,
@@ -735,7 +769,7 @@ fun SettingsScreen(
             }
             }
 
-            if (selectedCategory == SettingsCategory.DATA_MANAGEMENT) {
+            if (activeCategory == SettingsCategory.DATA_MANAGEMENT) {
             SectionCard(footer = stringResource(R.string.cloud_backup_footer)) {
                 ToggleRow(
                     label = stringResource(R.string.cloud_backup_title),
@@ -840,7 +874,7 @@ fun SettingsScreen(
             }
 
             // App information and support actions are first-class Settings destinations.
-            selectedCategory?.aboutCategory?.let { aboutCategory ->
+            activeCategory.aboutCategory?.let { aboutCategory ->
                 if (aboutCategory == AboutSettingsCategory.APP_UPDATES) {
                     LaunchedEffect(unreadUpdate) { unreadUpdate?.let(onUpdateRead) }
                     SectionCard { AboutAppHeader() }
@@ -851,6 +885,8 @@ fun SettingsScreen(
                 }
             }
 
+        }
+        }
         }
     }
     }

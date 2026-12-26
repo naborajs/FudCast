@@ -86,6 +86,7 @@ fun DailyReportSheet(
     waterUnit: WaterUnit,
     weightMetric: Boolean,
     today: LocalDate = LocalDate.now(),
+    onAskCoach: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -454,6 +455,35 @@ fun DailyReportSheet(
                             }
                         }
                     }
+                }
+            }
+
+            if (onAskCoach != null) {
+                val avgKcal = if (weekly.loggedDays > 0) (weekly.avgCalories ?: 0) else 0
+                val avgProt = if (weekly.loggedDays > 0) (weekly.avgProtein?.roundToInt() ?: 0) else 0
+                val prompt = remember(daily, avgKcal, avgProt, weekly.loggedDays, calorieGoal, proteinGoal) {
+                    buildImprovePrompt(daily, avgKcal, avgProt, weekly.loggedDays, calorieGoal, proteinGoal)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = AppLayout.SideMargin)
+                        .padding(top = 8.dp)
+                        .heightIn(min = 44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                        .clickable {
+                            onDismiss()
+                            onAskCoach(prompt)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "Ask Coach how to improve",
+                        color = AppColors.AccentBlue,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
 
