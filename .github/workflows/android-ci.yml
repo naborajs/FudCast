@@ -52,6 +52,7 @@ jobs:
             --tests "com.apoorvdarshan.calorietracker.ui.onboarding.*" \
             --tests "com.apoorvdarshan.calorietracker.services.ai.AiQuotaTrackerTest" \
             --tests "com.apoorvdarshan.calorietracker.services.ai.AiActivityLogTest" \
+            --tests "com.apoorvdarshan.calorietracker.services.ai.ReportVerificationTest" \
             --tests "com.apoorvdarshan.calorietracker.services.ai.PromptSafetyTest" \
             --tests "com.apoorvdarshan.calorietracker.services.MealPatternAnalyzerTest" \
             --tests "com.apoorvdarshan.calorietracker.services.update.AndroidUpdateCheckerTest" \

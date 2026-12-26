@@ -11,6 +11,72 @@ import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** Aggregated vitamins, minerals, fats, and sugar totals (null only when nothing was recorded). */
+data class MicronutrientTotals(
+    val fiber: Double = 0.0,
+    val sugar: Double = 0.0,
+    val addedSugar: Double = 0.0,
+    val saturatedFat: Double = 0.0,
+    val monounsaturatedFat: Double = 0.0,
+    val polyunsaturatedFat: Double = 0.0,
+    val transFat: Double = 0.0,
+    val cholesterol: Double = 0.0,
+    val omega3: Double = 0.0,
+    val caffeine: Double = 0.0,
+    val sodium: Double = 0.0,
+    val potassium: Double = 0.0,
+    val calcium: Double = 0.0,
+    val iron: Double = 0.0,
+    val magnesium: Double = 0.0,
+    val zinc: Double = 0.0,
+    val vitaminA: Double = 0.0,
+    val vitaminC: Double = 0.0,
+    val vitaminD: Double = 0.0,
+    val vitaminB12: Double = 0.0,
+    val vitaminE: Double = 0.0,
+    val vitaminK: Double = 0.0,
+    val folate: Double = 0.0
+) {
+    val hasAnyTracked: Boolean
+        get() = listOf(
+            fiber, sugar, addedSugar, saturatedFat, cholesterol, omega3,
+            sodium, potassium, calcium, iron, magnesium, zinc,
+            vitaminA, vitaminC, vitaminD, vitaminB12, vitaminE, vitaminK, folate
+        ).any { it > 0.0 }
+
+    companion object {
+        fun fromEntries(entries: List<FoodEntry>, divisor: Double = 1.0): MicronutrientTotals {
+            val d = divisor.coerceAtLeast(1.0)
+            fun sum(sel: (FoodEntry) -> Double?) = entries.sumOf { sel(it) ?: 0.0 } / d
+            return MicronutrientTotals(
+                fiber = sum { it.fiber },
+                sugar = sum { it.sugar },
+                addedSugar = sum { it.addedSugar },
+                saturatedFat = sum { it.saturatedFat },
+                monounsaturatedFat = sum { it.monounsaturatedFat },
+                polyunsaturatedFat = sum { it.polyunsaturatedFat },
+                transFat = sum { it.transFat },
+                cholesterol = sum { it.cholesterol },
+                omega3 = sum { it.omega3 },
+                caffeine = sum { it.caffeine },
+                sodium = sum { it.sodium },
+                potassium = sum { it.potassium },
+                calcium = sum { it.calcium },
+                iron = sum { it.iron },
+                magnesium = sum { it.magnesium },
+                zinc = sum { it.zinc },
+                vitaminA = sum { it.vitaminA },
+                vitaminC = sum { it.vitaminC },
+                vitaminD = sum { it.vitaminD },
+                vitaminB12 = sum { it.vitaminB12 },
+                vitaminE = sum { it.vitaminE },
+                vitaminK = sum { it.vitaminK },
+                folate = sum { it.folate }
+            )
+        }
+    }
+}
+
 /** Snapshot of one calendar day for FudCast's Daily Report sheet and notification text. */
 data class DailyReportData(
     val date: LocalDate,
@@ -30,13 +96,17 @@ data class DailyReportData(
     val workoutBurnCalories: Int,
     val mealsByType: Map<MealType, List<FoodEntry>>,
     val mealCount: Int,
-    val activeStreakDays: Int
+    val activeStreakDays: Int,
+    val micros: MicronutrientTotals = MicronutrientTotals(),
+    val imageMealCount: Int = 0
 ) {
     val caloriesRemaining: Int get() = calorieGoal - totalCalories
     val isCalorieOnTarget: Boolean
         get() = calorieGoal > 0 && abs(totalCalories - calorieGoal) <= calorieGoal * 0.12
     val isProteinHit: Boolean
         get() = proteinGoal > 0 && totalProtein.roundToInt() >= proteinGoal
+    val underLoggedHint: Boolean
+        get() = mealCount in 1..2 && calorieGoal > 0 && totalCalories < (calorieGoal * 0.65).roundToInt()
 }
 
 data class WeeklyDaySummary(
@@ -63,8 +133,12 @@ data class WeeklyReportData(
     val totalWaterMl: Int,
     val totalWorkouts: Int,
     val totalWorkoutBurn: Int,
-    val weightChangeKg: Double?
-)
+    val weightChangeKg: Double?,
+    val avgMicros: MicronutrientTotals = MicronutrientTotals()
+) {
+    val unloggedDays: Int get() = (7 - loggedDays).coerceAtLeast(0)
+    val loggedDaysBalance: Int get() = (calorieGoal * loggedDays) - totalCalories
+}
 
 /**
  * Pure JVM calculator powering FudCast's clickable Daily / Weekly report sheet and richer
@@ -124,7 +198,9 @@ object DailyReportCalculator {
             workoutBurnCalories = dayWorkouts.sumOf { it.caloriesBurned ?: 0 },
             mealsByType = mealsByType,
             mealCount = dayFoods.size,
-            activeStreakDays = streak
+            activeStreakDays = streak,
+            micros = MicronutrientTotals.fromEntries(dayFoods),
+            imageMealCount = dayFoods.count { it.allImageFilenames.isNotEmpty() }
         )
     }
 
@@ -180,6 +256,8 @@ object DailyReportCalculator {
             weekWeights.last().weightKg - weekWeights.first().weightKg
         } else null
 
+        val loggedDatesSet = logged.map { it.date }.toSet()
+        val loggedWeekFoods = allFoods.filter { it.timestamp.atZone(zone).toLocalDate() in loggedDatesSet }
         return WeeklyReportData(
             startDate = startDate,
             endDate = endDate,
@@ -195,7 +273,8 @@ object DailyReportCalculator {
             totalWaterMl = days.sumOf { it.waterMl },
             totalWorkouts = totalWorkouts,
             totalWorkoutBurn = days.sumOf { it.workoutBurn },
-            weightChangeKg = weightChange
+            weightChangeKg = weightChange,
+            avgMicros = if (loggedDays > 0) MicronutrientTotals.fromEntries(loggedWeekFoods, loggedDays.toDouble()) else MicronutrientTotals()
         )
     }
 

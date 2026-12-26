@@ -484,6 +484,39 @@ class FoodAnalysisService(
     }
 
     /**
+     * Re-audits a logged meal against its saved photo(s), cooking method, hidden oil/tadka,
+     * Bengali/Indian dish details, and missing vitamins/minerals.
+     */
+    suspend fun verifyLoggedMeal(
+        entry: FoodEntry,
+        images: List<ByteArray>,
+        profile: UserProfile?,
+        usualMealsPerDay: Int
+    ): MealAuditResult {
+        val prompt = ReportVerification.buildAuditPrompt(
+            entry = entry,
+            profile = profile,
+            usualMealsPerDay = usualMealsPerDay,
+            hasImages = images.isNotEmpty()
+        )
+        val raw = callAi(
+            withFoodRules(prompt, appLanguage()),
+            images.take(3),
+            kind = if (images.isNotEmpty()) AnalysisDurationEstimate.Kind.IMAGE else AnalysisDurationEstimate.Kind.TEXT
+        )
+        val parsed = FoodJsonParser.parseFoodResponse(raw, referenceFoods = null)
+        val (modelFlag, reason) = ReportVerification.parseAuditMeta(raw)
+        val refined = ReportVerification.applyRefined(entry, parsed.analysis)
+        val changed = ReportVerification.hasMeaningfulChange(entry, refined, modelFlag)
+        return MealAuditResult(
+            original = entry,
+            refined = refined,
+            changed = changed,
+            reason = reason
+        )
+    }
+
+    /**
      * Maps a plain-English goal description to a [com.apoorvdarshan.calorietracker.models.WeightGoal]
      * and suggested weekly pace in kg/week.
      */

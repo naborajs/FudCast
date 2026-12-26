@@ -74,6 +74,11 @@ internal fun CumulativeBalanceSection(balance: CumulativeEnergyBalance, useMetri
             )
         }
         ProgressNote(stringResource(R.string.progress_balance_footer_format, energyText(balance.maintenance)))
+        if (balance.total >= 3500) {
+            ProgressNote(
+                "Heads up: this total assumes every meal, cooking oil, tadka, and snack was fully logged. If your weight isn't dropping this fast, open a day's Report and tap Verify & Refine with AI to double-check hidden oil and portions."
+            )
+        }
     }
 }
 

@@ -69,16 +69,23 @@
     ],
     "food.rules": [
       "{{> food.amounts}}",
+      "{{> food.cooking_and_oil}}",
       "{{> food.nutrients}}",
       "{{> food.unit_options}}",
       "{{> food.unit_choice}}",
       "{{> food.ingredients}}"
     ],
+    "food.cooking_and_oil": [
+      "COOKING METHOD & HIDDEN FAT CALIBRATION (CRITICAL — do NOT underestimate real calories):",
+      "- Always identify HOW each item was cooked and adjust calories/fat accordingly: boiled/poached/steamed (0–0.5 tsp oil); dry tawa/grilled/air-fried (0.5–1 tsp oil/ghee); shallow pan-fried / tawa-fried / bhaja / tadka / shorshe (add ~1–2 tsp oil per piece, more for spongy vegetables like brinjal/begun bhaja or eggplant); deep-fried like beguni, pakora, luchi, puri, bhatura, samosa, fries (full fat absorption ~15–30 g fat per 100 g).",
+      "- Inspect for glossy oil film, orange/red spice oil float (rogan), butter sheen, ghee drizzle, thick cashew/poppy-seed (posto)/cream/coconut-milk paste, or heavy tempering (tadka). When significant, add it explicitly as its own separate ingredient row (e.g. \"Cooking oil / mustard oil in curry\", \"Tadka ghee\", \"Deep-frying oil absorbed\") so calories and fat are NOT missed.",
+      "- Deep Indian & Bengali home-meal eye: check rice (bhaat) mound depth and plate diameter carefully (a typical heaped steel-plate serving is 220–320 g cooked rice, not 100 g!); check dal thickness and tadka ring; count potatoes (aloo) inside curry/biryani; distinguish ruti/phulka (light) vs paratha (oiled) vs luchi/puri (deep-fried); spot small side bowls, shukto, ghonto, dalna, posto, bata/chutney, achar, papad, doi, green chillies, and exact countable pieces of rohu/katla/ilish/pomfret/chicken/mutton."
+    ],
     "food.amounts": [
       "Calories are integers. Protein/carbs/fat are decimal gram values when needed. serving_size_grams is the estimated total weight in grams of the analyzed amount."
     ],
     "food.nutrients": [
-      "{{> food.nutrient_units}} Use null for any nutrient you cannot estimate. Only report sports-nutrition compounds (creatine through hmb) when explicitly present in a label or description; otherwise use 0."
+      "{{> food.nutrient_units}} Estimate realistic micronutrients (fiber, sugar, saturated_fat, cholesterol, sodium, potassium, calcium, iron, magnesium, zinc, omega_3, vitamin_a, vitamin_c, vitamin_d, vitamin_b12, vitamin_e, vitamin_k, folate) using standard USDA/IFCT food composition values for the identified ingredients and cooking oil — do NOT lazily return 0 or null when a dish clearly contains them (e.g. fish/eggs/mutton provide B12, iron, zinc, omega_3, cholesterol; dal/veg/rice provide fiber, potassium, magnesium, folate, iron; dairy/paneer provide calcium, B12, saturated fat). Use null ONLY when genuinely unknowable. Only report sports-nutrition compounds (creatine through hmb) when explicitly present in a label or description; otherwise use 0."
     ],
     "food.nutrient_units": [
       "Nutrients are numbers: sugar/added_sugar/fiber/fats/omega_3/creatine/beta_alanine/l_citrulline/l_carnitine/l_arginine/taurine/betaine/hmb in grams; cholesterol/caffeine/sodium/potassium/calcium/iron/magnesium/zinc/vitamin_c/vitamin_e in milligrams; vitamin_a/vitamin_d/vitamin_b12/vitamin_k/folate in micrograms."
