@@ -31,6 +31,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.FitnessCenter
@@ -86,6 +88,7 @@ import com.apoorvdarshan.calorietracker.export.DiaryImportMode
 import com.apoorvdarshan.calorietracker.export.DiaryImportPreview
 import com.apoorvdarshan.calorietracker.export.DiaryImporter
 import com.apoorvdarshan.calorietracker.services.EmpiricalMaintenance
+import com.apoorvdarshan.calorietracker.services.ai.AiActivityLog
 import com.apoorvdarshan.calorietracker.services.health.HealthAvailabilityMessageKind
 import com.apoorvdarshan.calorietracker.services.health.HealthConnectAvailability
 import com.apoorvdarshan.calorietracker.services.health.healthAvailabilityMessageKind
@@ -139,6 +142,8 @@ fun SettingsScreen(
     }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showClearFoodDialog by remember { mutableStateOf(false) }
+    var showClearCoachDialog by remember { mutableStateOf(false) }
+    var showClearAiLogsDialog by remember { mutableStateOf(false) }
     var showDeleteFoodRange by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showImportSheet by remember { mutableStateOf(false) }
@@ -819,6 +824,14 @@ fun SettingsScreen(
                     showClearFoodDialog = true
                 }
                 SettingsDivider()
+                SettingsActionRow("Clear AI Coach history", Icons.Outlined.Forum, destructive = true) {
+                    showClearCoachDialog = true
+                }
+                SettingsDivider()
+                SettingsActionRow("Clear AI activity logs", Icons.Outlined.History, destructive = true) {
+                    showClearAiLogsDialog = true
+                }
+                SettingsDivider()
                 SettingsActionRow(stringResource(R.string.settings_delete_all_data), Icons.Outlined.DeleteForever, destructive = true) {
                     showDeleteDialog = true
                 }
@@ -920,6 +933,46 @@ fun SettingsScreen(
                 },
                 dismissText = stringResource(R.string.action_cancel),
                 onDismiss = { showClearFoodDialog = false },
+                destructive = true
+            )
+        }
+    }
+
+    if (showClearCoachDialog) {
+        FudGlassDialog(onDismissRequest = { showClearCoachDialog = false }) {
+            Text("Clear AI Coach history?", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Removes past coach conversations stored locally on this device. Your meals, workouts, and weight history stay untouched.",
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+            )
+            FudGlassDialogActions(
+                primaryText = stringResource(R.string.action_clear),
+                onPrimary = {
+                    settingsScope.launch { container.chatRepository.clear() }
+                    showClearCoachDialog = false
+                },
+                dismissText = stringResource(R.string.action_cancel),
+                onDismiss = { showClearCoachDialog = false },
+                destructive = true
+            )
+        }
+    }
+
+    if (showClearAiLogsDialog) {
+        FudGlassDialog(onDismissRequest = { showClearAiLogsDialog = false }) {
+            Text("Clear AI activity logs?", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Deletes local model routing history, fallback counts, and latency stats. Your API keys and food logs are not affected.",
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f)
+            )
+            FudGlassDialogActions(
+                primaryText = stringResource(R.string.action_clear),
+                onPrimary = {
+                    AiActivityLog.shared.clear()
+                    showClearAiLogsDialog = false
+                },
+                dismissText = stringResource(R.string.action_cancel),
+                onDismiss = { showClearAiLogsDialog = false },
                 destructive = true
             )
         }
