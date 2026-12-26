@@ -2,15 +2,17 @@ package com.apoorvdarshan.calorietracker.services.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.apoorvdarshan.calorietracker.services.SecureHttpClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,6 +22,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -34,7 +37,15 @@ sealed class InAppUpdateState {
     ) : InAppUpdateState()
     data class ReadyToInstall(val version: String, val apkFile: File) : InAppUpdateState()
     data class NeedsPermission(val version: String, val apkFile: File, val githubUrl: String) : InAppUpdateState()
+    data class SignatureMismatch(val version: String, val message: String, val githubUrl: String) : InAppUpdateState()
     data class Failed(val version: String, val message: String, val githubUrl: String) : InAppUpdateState()
+}
+
+/** Result of inspecting a downloaded APK before handing it to Android's package installer. */
+sealed class ApkValidationResult {
+    data object Valid : ApkValidationResult()
+    data class Invalid(val reason: String) : ApkValidationResult()
+    data class SignatureMismatch(val reason: String) : ApkValidationResult()
 }
 
 /**
@@ -54,9 +65,41 @@ object DailyUpdateBannerPolicy {
     }
 }
 
+/** Pure JVM validator for APK package identity, version ordering, and signing-certificate continuity. */
+object ApkArchiveValidator {
+    fun validate(
+        installedPackage: String,
+        installedVersionCode: Long,
+        installedCertDigests: Set<String>,
+        archivePackage: String?,
+        archiveVersionCode: Long?,
+        archiveCertDigests: Set<String>,
+        targetVersion: String
+    ): ApkValidationResult {
+        if (archivePackage.isNullOrBlank() || archiveVersionCode == null) {
+            return ApkValidationResult.Invalid("Downloaded APK is corrupted or incomplete. Please retry or download from GitHub.")
+        }
+        if (archivePackage != installedPackage) {
+            return ApkValidationResult.Invalid("Downloaded APK belongs to a different app ($archivePackage).")
+        }
+        if (archiveVersionCode < installedVersionCode) {
+            return ApkValidationResult.Invalid("Downloaded APK (build $archiveVersionCode) is older than the installed app (build $installedVersionCode).")
+        }
+        val installedNorm = installedCertDigests.map { it.lowercase(Locale.ROOT) }.filter { it.isNotBlank() }.toSet()
+        val archiveNorm = archiveCertDigests.map { it.lowercase(Locale.ROOT) }.filter { it.isNotBlank() }.toSet()
+        if (installedNorm.isNotEmpty() && archiveNorm.isNotEmpty() && installedNorm.intersect(archiveNorm).isEmpty()) {
+            return ApkValidationResult.SignatureMismatch(
+                "This update uses a different signing key than your installed build. Back up your diary first, uninstall this older build once, then install v$targetVersion from GitHub — future updates will install smoothly in-place."
+            )
+        }
+        return ApkValidationResult.Valid
+    }
+}
+
 /**
- * Downloads the device-matching GitHub Release APK directly inside FudCast, checks Android's
- * install-unknown-apps permission, and hands the verified file to the system package installer.
+ * Downloads the device-matching GitHub Release APK directly inside FudCast, verifies archive
+ * integrity and signing certificate continuity, checks Android's install-unknown-apps permission,
+ * and hands the verified file to the system package installer.
  */
 object InAppApkUpdater {
     private const val ALLOWED_PREFIX = "https://github.com/${AndroidUpdateChecker.GITHUB_REPO}/releases/"
@@ -173,14 +216,14 @@ object InAppApkUpdater {
         val githubUrl = info.releasePageUrl.takeIf { it.startsWith("https://") }
             ?: AndroidUpdateChecker.GITHUB_RELEASES_PAGE_URL
 
-        // If already downloaded cleanly for this version, go straight to permission / install.
+        // If already downloaded cleanly for this version, validate again before installing.
         val existing = _state.value
         if (existing is InAppUpdateState.ReadyToInstall && existing.version == info.latest && existing.apkFile.exists()) {
-            triggerInstallOrRequestPermission(appCtx, info.latest, existing.apkFile, githubUrl)
+            validateAndTriggerInstall(appCtx, info.latest, existing.apkFile, githubUrl)
             return
         }
         if (existing is InAppUpdateState.NeedsPermission && existing.version == info.latest && existing.apkFile.exists()) {
-            triggerInstallOrRequestPermission(appCtx, info.latest, existing.apkFile, githubUrl)
+            validateAndTriggerInstall(appCtx, info.latest, existing.apkFile, githubUrl)
             return
         }
         if (existing is InAppUpdateState.Downloading) return
@@ -196,8 +239,21 @@ object InAppApkUpdater {
 
         val targetFile = apkFileForVersion(appCtx, info.latest)
         if (targetFile.exists() && targetFile.length() > 1024L * 1024L) {
-            triggerInstallOrRequestPermission(appCtx, info.latest, targetFile, githubUrl)
-            return
+            val cachedValidation = validateDownloadedApk(appCtx, info.latest, targetFile)
+            when (cachedValidation) {
+                is ApkValidationResult.Valid -> {
+                    triggerInstallOrRequestPermission(appCtx, info.latest, targetFile, githubUrl)
+                    return
+                }
+                is ApkValidationResult.SignatureMismatch -> {
+                    _state.value = InAppUpdateState.SignatureMismatch(info.latest, cachedValidation.reason, githubUrl)
+                    return
+                }
+                is ApkValidationResult.Invalid -> {
+                    // Delete corrupt or stale cached APK and fall through to a clean re-download.
+                    runCatching { targetFile.delete() }
+                }
+            }
         }
 
         downloadJob?.cancel()
@@ -205,7 +261,7 @@ object InAppApkUpdater {
             _state.value = InAppUpdateState.Downloading(info.latest, 0, 0L, -1L)
             try {
                 val downloaded = downloadApk(appCtx, info.latest, apkUrl!!, targetFile)
-                triggerInstallOrRequestPermission(appCtx, info.latest, downloaded, githubUrl)
+                validateAndTriggerInstall(appCtx, info.latest, downloaded, githubUrl)
             } catch (cancelled: CancellationException) {
                 if (_state.value is InAppUpdateState.Downloading) {
                     _state.value = InAppUpdateState.Idle
@@ -281,6 +337,84 @@ object InAppApkUpdater {
             partFile.delete()
         }
         targetFile
+    }
+
+    private fun validateAndTriggerInstall(
+        context: Context,
+        version: String,
+        apkFile: File,
+        githubUrl: String
+    ) {
+        when (val result = validateDownloadedApk(context, version, apkFile)) {
+            is ApkValidationResult.Valid -> triggerInstallOrRequestPermission(context, version, apkFile, githubUrl)
+            is ApkValidationResult.SignatureMismatch -> {
+                _state.value = InAppUpdateState.SignatureMismatch(version, result.reason, githubUrl)
+            }
+            is ApkValidationResult.Invalid -> {
+                runCatching { apkFile.delete() }
+                _state.value = InAppUpdateState.Failed(version, result.reason, githubUrl)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun validateDownloadedApk(
+        context: Context,
+        targetVersion: String,
+        apkFile: File
+    ): ApkValidationResult {
+        val pm = context.packageManager
+        val sigFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val installedInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(sigFlag.toLong()))
+            } else {
+                pm.getPackageInfo(context.packageName, sigFlag)
+            }
+        }.getOrNull()
+        val archiveInfo = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(sigFlag.toLong()))
+            } else {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, sigFlag)
+            }
+        }.getOrNull()
+
+        return ApkArchiveValidator.validate(
+            installedPackage = context.packageName,
+            installedVersionCode = installedInfo?.let(::versionCodeOf) ?: 0L,
+            installedCertDigests = installedInfo?.let(::certDigestsOf).orEmpty(),
+            archivePackage = archiveInfo?.packageName,
+            archiveVersionCode = archiveInfo?.let(::versionCodeOf),
+            archiveCertDigests = archiveInfo?.let(::certDigestsOf).orEmpty(),
+            targetVersion = targetVersion
+        )
+    }
+
+    @Suppress("DEPRECATION")
+    private fun versionCodeOf(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+
+    @Suppress("DEPRECATION")
+    private fun certDigestsOf(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo ?: return emptySet()
+            if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners else signingInfo.signingCertificateHistory
+        } else {
+            info.signatures
+        } ?: return emptySet()
+
+        return signatures.mapNotNull { sig ->
+            runCatching {
+                MessageDigest.getInstance("SHA-256")
+                    .digest(sig.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+            }.getOrNull()
+        }.toSet()
     }
 
     private fun triggerInstallOrRequestPermission(

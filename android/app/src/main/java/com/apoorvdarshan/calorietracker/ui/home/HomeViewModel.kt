@@ -136,6 +136,15 @@ data class HomeUiState(
      * this exact object is the pending analysis.
      */
     val savedLabelAnalysis: FoodAnalysis? = null,
+    /** Meal draft stashed when the user closes/cancels the review sheet instead of logging immediately. */
+    val stashedDraftAnalysis: FoodAnalysis? = null,
+    val stashedDraftImageBytes: ByteArray? = null,
+    val stashedDraftAdditionalImageBytes: List<ByteArray> = emptyList(),
+    val stashedDraftSource: FoodSource? = null,
+    val stashedDraftImageFilename: String? = null,
+    val stashedDraftAdditionalImageFilenames: List<String> = emptyList(),
+    val stashedDraftReviewSource: FoodEntry? = null,
+    val stashedDraftSavedLabelAnalysis: FoodAnalysis? = null,
     val analyzing: Boolean = false,
     /**
      * Progress of the running analysis (stage, provider, elapsed time). Null when no
@@ -164,6 +173,12 @@ data class HomeUiState(
         get() = listOfNotNull(pendingImageBytes) + pendingAdditionalImageBytes
     val pendingDraftImageFilenames: List<String>
         get() = listOfNotNull(pendingDraftImageFilename) + pendingDraftAdditionalImageFilenames
+    val stashedDraftImageBytesList: List<ByteArray>
+        get() = listOfNotNull(stashedDraftImageBytes) + stashedDraftAdditionalImageBytes
+    val stashedDraftImageFilenames: List<String>
+        get() = listOfNotNull(stashedDraftImageFilename) + stashedDraftAdditionalImageFilenames
+    val hasStashedDraft: Boolean
+        get() = stashedDraftAnalysis != null && pendingAnalysis == null && !analyzing
     val pendingUsesSavedBarcodeLabel: Boolean
         get() = pendingAnalysis != null && pendingAnalysis === savedLabelAnalysis
     /**
@@ -840,24 +855,70 @@ viewModelScope.launch {
     ) {
         val pendingAnalysis = _ui.value.pendingAnalysis ?: return
         val analysis = editedAnalysis ?: pendingAnalysis
+        commitDraftToDiary(
+            analysis = analysis,
+            imageBytesList = _ui.value.pendingImageBytesList,
+            reviewSource = _ui.value.pendingReviewSource,
+            foodSource = _ui.value.pendingFoodSource,
+            draftImageFilenames = _ui.value.pendingDraftImageFilenames,
+            fromStashed = false,
+            name = name,
+            servingGrams = servingGrams,
+            servingSizeIsKnown = servingSizeIsKnown,
+            scale = scale,
+            mealType = mealType,
+            selectedServingUnit = selectedServingUnit,
+            selectedServingQuantity = selectedServingQuantity,
+            timestamp = timestamp
+        )
+    }
+
+    /** Logs a stashed bottom-bar draft in one tap without flashing the review sheet back open. */
+    fun quickLogStashedDraft(mealType: MealType = MealType.currentMeal) {
+        val analysis = _ui.value.stashedDraftAnalysis ?: return
+        commitDraftToDiary(
+            analysis = analysis,
+            imageBytesList = _ui.value.stashedDraftImageBytesList,
+            reviewSource = _ui.value.stashedDraftReviewSource,
+            foodSource = _ui.value.stashedDraftSource,
+            draftImageFilenames = _ui.value.stashedDraftImageFilenames,
+            fromStashed = true,
+            name = null,
+            servingGrams = analysis.servingSizeGrams,
+            servingSizeIsKnown = analysis.servingSizeIsKnown,
+            scale = 1.0,
+            mealType = mealType,
+            selectedServingUnit = analysis.servingUnitOptions.firstOrNull()?.unit,
+            selectedServingQuantity = analysis.servingUnitOptions.firstOrNull()?.quantity,
+            timestamp = null
+        )
+    }
+
+    private fun commitDraftToDiary(
+        analysis: FoodAnalysis,
+        imageBytesList: List<ByteArray>,
+        reviewSource: FoodEntry?,
+        foodSource: FoodSource?,
+        draftImageFilenames: List<String>,
+        fromStashed: Boolean,
+        name: String?,
+        servingGrams: Double?,
+        servingSizeIsKnown: Boolean,
+        scale: Double,
+        mealType: MealType,
+        selectedServingUnit: String?,
+        selectedServingQuantity: Double?,
+        timestamp: Instant?
+    ) {
         if (!foodSubmissionGate.tryBegin()) return
         draftSaveGeneration += 1
         _ui.value = _ui.value.copy(foodSaveInProgress = true)
-        val reviewSource = _ui.value.pendingReviewSource
-        val pendingFoodSource = _ui.value.pendingFoodSource
-        val pendingDraftImageFilenames = _ui.value.pendingDraftImageFilenames
         viewModelScope.launch {
             try {
-                val imageBytesList = _ui.value.pendingImageBytesList
                 val id = UUID.randomUUID()
-                // If this analysis came from a Saved Meals review, reuse the
-                // template's existing on-disk image so we don't duplicate the
-                // JPEG. Otherwise (fresh AI analysis), persist the in-memory
-                // bytes as a new file under the new entry id.
                 val filenames = when {
                     reviewSource != null -> reviewSource.allImageFilenames
-                    pendingDraftImageFilenames.isNotEmpty() -> pendingDraftImageFilenames
-                    // Large photos are downscaled while stored, so keep that off the main thread.
+                    draftImageFilenames.isNotEmpty() -> draftImageFilenames
                     else -> withContext(Dispatchers.IO) {
                         imageBytesList.mapIndexedNotNull { index, bytes ->
                             container.imageStore.storeBytes(bytes, if (index == 0) id else UUID.randomUUID())
@@ -870,7 +931,7 @@ viewModelScope.launch {
                     scale = scale,
                     timestamp = timestamp ?: timestampForSelectedDay(),
                     source = reviewSource?.source
-                        ?: pendingFoodSource
+                        ?: foodSource
                         ?: if (imageBytesList.isNotEmpty()) FoodSource.SNAP_FOOD else FoodSource.TEXT_INPUT,
                     mealType = mealType,
                     imageFilenames = filenames,
@@ -884,6 +945,12 @@ viewModelScope.launch {
                     reportFoodBlockedByFast()
                     return@launch
                 }
+                withContext(Dispatchers.IO) {
+                    com.apoorvdarshan.calorietracker.data.LocalFoodDatabase.recordMealLogged(
+                        container.appContext,
+                        entry
+                    )
+                }
                 if (reviewSource == null && filenames.isNotEmpty()) {
                     filenames.forEach { filename ->
                         container.imageStore.loadBytes(filename)?.let { bytes ->
@@ -891,16 +958,46 @@ viewModelScope.launch {
                         }
                     }
                 }
-                container.prefs.setPendingFoodAnalysisDraft(null)
-                _ui.value = _ui.value.copy(
-                    pendingAnalysis = null,
-                    pendingImageBytes = null,
-                    pendingAdditionalImageBytes = emptyList(),
-                    pendingFoodSource = null,
-                    pendingDraftImageFilename = null,
-                    pendingDraftAdditionalImageFilenames = emptyList(),
-                    pendingReviewSource = null
-                )
+                val remainingStashedFilenames = if (fromStashed) emptyList() else _ui.value.stashedDraftImageFilenames
+                if (fromStashed) {
+                    container.prefs.setPendingFoodAnalysisDraft(null)
+                    _ui.value = _ui.value.copy(
+                        stashedDraftAnalysis = null,
+                        stashedDraftImageBytes = null,
+                        stashedDraftAdditionalImageBytes = emptyList(),
+                        stashedDraftSource = null,
+                        stashedDraftImageFilename = null,
+                        stashedDraftAdditionalImageFilenames = emptyList(),
+                        stashedDraftReviewSource = null,
+                        stashedDraftSavedLabelAnalysis = null
+                    )
+                } else {
+                    container.prefs.setPendingFoodAnalysisDraft(null)
+                    _ui.value = _ui.value.copy(
+                        pendingAnalysis = null,
+                        pendingImageBytes = null,
+                        pendingAdditionalImageBytes = emptyList(),
+                        pendingFoodSource = null,
+                        pendingDraftImageFilename = null,
+                        pendingDraftAdditionalImageFilenames = emptyList(),
+                        pendingReviewSource = null,
+                        savedLabelAnalysis = null,
+                        // Also drop any replaced stashed draft slot since the active draft was logged.
+                        stashedDraftAnalysis = null,
+                        stashedDraftImageBytes = null,
+                        stashedDraftAdditionalImageBytes = emptyList(),
+                        stashedDraftSource = null,
+                        stashedDraftImageFilename = null,
+                        stashedDraftAdditionalImageFilenames = emptyList(),
+                        stashedDraftReviewSource = null,
+                        stashedDraftSavedLabelAnalysis = null
+                    )
+                    if (remainingStashedFilenames.isNotEmpty()) {
+                        withContext(Dispatchers.IO) {
+                            remainingStashedFilenames.forEach { container.imageStore.delete(it) }
+                        }
+                    }
+                }
                 if (reviewSource == null) noteFreeScanLogged(asksForRating)
             } catch (error: CancellationException) {
                 throw error
@@ -954,6 +1051,136 @@ viewModelScope.launch {
             profile = profile,
             weightMetric = snapshot.weightMetric
         )
+    }
+
+    /**
+     * Stashes the open review sheet as a bottom-bar draft instead of throwing away an
+     * analyzed photo/meal when the user taps Cancel or presses Back.
+     */
+    fun stashPendingAsDraft() {
+        val current = _ui.value
+        val analysis = current.pendingAnalysis ?: return
+        val oldStashedImages = current.stashedDraftImageFilenames
+        val usesSavedLabel = current.pendingUsesSavedBarcodeLabel
+        val draftSource = current.pendingFoodSource
+        val draftImage = current.pendingDraftImageFilename
+        val draftExtras = current.pendingDraftAdditionalImageFilenames
+        val reviewSource = current.pendingReviewSource
+        draftSaveGeneration += 1
+        val expectedGen = draftSaveGeneration
+        _ui.value = current.copy(
+            pendingAnalysis = null,
+            pendingImageBytes = null,
+            pendingAdditionalImageBytes = emptyList(),
+            pendingFoodSource = null,
+            pendingDraftImageFilename = null,
+            pendingDraftAdditionalImageFilenames = emptyList(),
+            pendingReviewSource = null,
+            savedLabelAnalysis = null,
+            stashedDraftAnalysis = analysis,
+            stashedDraftImageBytes = current.pendingImageBytes,
+            stashedDraftAdditionalImageBytes = current.pendingAdditionalImageBytes,
+            stashedDraftSource = draftSource,
+            stashedDraftImageFilename = draftImage,
+            stashedDraftAdditionalImageFilenames = draftExtras,
+            stashedDraftReviewSource = reviewSource,
+            stashedDraftSavedLabelAnalysis = current.savedLabelAnalysis,
+            error = null,
+            errorOffersScanLabel = false
+        )
+        viewModelScope.launch {
+            if (oldStashedImages.isNotEmpty() && oldStashedImages != (listOfNotNull(draftImage) + draftExtras)) {
+                withContext(Dispatchers.IO) {
+                    oldStashedImages.forEach { container.imageStore.delete(it) }
+                }
+            }
+            if (expectedGen != draftSaveGeneration) return@launch
+            if (reviewSource == null) {
+                container.prefs.setPendingFoodAnalysisDraft(
+                    PendingFoodAnalysisDraft(
+                        analysis = analysis,
+                        imageFilename = draftImage,
+                        additionalImageFilenames = draftExtras,
+                        source = draftSource,
+                        usesSavedBarcodeLabel = usesSavedLabel,
+                        stashed = true
+                    )
+                )
+            }
+        }
+    }
+
+    /** Re-opens the stashed bottom-bar draft in the full review sheet. */
+    fun reopenStashedDraft() {
+        val current = _ui.value
+        val analysis = current.stashedDraftAnalysis ?: return
+        val usesSavedLabel = current.stashedDraftSavedLabelAnalysis === analysis
+        val draftSource = current.stashedDraftSource
+        val draftImage = current.stashedDraftImageFilename
+        val draftExtras = current.stashedDraftAdditionalImageFilenames
+        val reviewSource = current.stashedDraftReviewSource
+        draftSaveGeneration += 1
+        val expectedGen = draftSaveGeneration
+        _ui.value = current.copy(
+            pendingAnalysis = analysis,
+            pendingImageBytes = current.stashedDraftImageBytes,
+            pendingAdditionalImageBytes = current.stashedDraftAdditionalImageBytes,
+            pendingFoodSource = draftSource,
+            pendingDraftImageFilename = draftImage,
+            pendingDraftAdditionalImageFilenames = draftExtras,
+            pendingReviewSource = reviewSource,
+            savedLabelAnalysis = current.stashedDraftSavedLabelAnalysis,
+            stashedDraftAnalysis = null,
+            stashedDraftImageBytes = null,
+            stashedDraftAdditionalImageBytes = emptyList(),
+            stashedDraftSource = null,
+            stashedDraftImageFilename = null,
+            stashedDraftAdditionalImageFilenames = emptyList(),
+            stashedDraftReviewSource = null,
+            stashedDraftSavedLabelAnalysis = null,
+            error = null,
+            errorOffersScanLabel = false
+        )
+        if (reviewSource == null) {
+            viewModelScope.launch {
+                if (expectedGen != draftSaveGeneration) return@launch
+                container.prefs.setPendingFoodAnalysisDraft(
+                    PendingFoodAnalysisDraft(
+                        analysis = analysis,
+                        imageFilename = draftImage,
+                        additionalImageFilenames = draftExtras,
+                        source = draftSource,
+                        usesSavedBarcodeLabel = usesSavedLabel,
+                        stashed = false
+                    )
+                )
+            }
+        }
+    }
+
+    /** Permanently discards the stashed bottom-bar draft and cleans up any draft JPEGs. */
+    fun discardStashedDraft() {
+        val imagesToDelete = _ui.value.stashedDraftImageFilenames
+        val hadReviewSource = _ui.value.stashedDraftReviewSource != null
+        draftSaveGeneration += 1
+        _ui.value = _ui.value.copy(
+            stashedDraftAnalysis = null,
+            stashedDraftImageBytes = null,
+            stashedDraftAdditionalImageBytes = emptyList(),
+            stashedDraftSource = null,
+            stashedDraftImageFilename = null,
+            stashedDraftAdditionalImageFilenames = emptyList(),
+            stashedDraftReviewSource = null,
+            stashedDraftSavedLabelAnalysis = null
+        )
+        viewModelScope.launch {
+            if (!hadReviewSource) {
+                container.prefs.setPendingFoodAnalysisDraft(null)
+            }
+            if (imagesToDelete.isNotEmpty()) {
+                withContext(Dispatchers.IO) { imagesToDelete.forEach { container.imageStore.delete(it) } }
+            }
+        }
     }
 
     fun dismissPending() {
@@ -1323,20 +1550,26 @@ viewModelScope.launch {
         mealType: MealType = MealType.currentMeal
     ) {
         viewModelScope.launch {
-            if (!container.foodRepository.addEntry(
-                FoodEntry(
-                    name = name,
-                    calories = calories,
-                    protein = protein,
-                    carbs = carbs,
-                    fat = fat,
-                    fiber = fiber,
-                    timestamp = timestampForSelectedDay(),
-                    source = FoodSource.MANUAL,
-                    mealType = mealType
-                )
-            )) {
+            val manualEntry = FoodEntry(
+                name = name,
+                calories = calories,
+                protein = protein,
+                carbs = carbs,
+                fat = fat,
+                fiber = fiber,
+                timestamp = timestampForSelectedDay(),
+                source = FoodSource.MANUAL,
+                mealType = mealType
+            )
+            if (!container.foodRepository.addEntry(manualEntry)) {
                 reportFoodBlockedByFast()
+            } else {
+                withContext(Dispatchers.IO) {
+                    com.apoorvdarshan.calorietracker.data.LocalFoodDatabase.recordMealLogged(
+                        container.appContext,
+                        manualEntry
+                    )
+                }
             }
         }
     }
@@ -1435,6 +1668,21 @@ viewModelScope.launch {
             _ui.value.analyzing ||
             _ui.value.pendingAnalysis != null
         ) {
+            return
+        }
+        if (draft.stashed) {
+            _ui.value = _ui.value.copy(
+                analyzing = false,
+                stashedDraftAnalysis = draft.analysis,
+                stashedDraftImageBytes = bytesList.firstOrNull(),
+                stashedDraftAdditionalImageBytes = bytesList.drop(1),
+                stashedDraftSource = draft.source,
+                stashedDraftImageFilename = draft.imageFilename,
+                stashedDraftAdditionalImageFilenames = draft.additionalImageFilenames,
+                stashedDraftReviewSource = null,
+                stashedDraftSavedLabelAnalysis = draft.savedLabelAnalysis,
+                error = null
+            )
             return
         }
         _ui.value = _ui.value.copy(
