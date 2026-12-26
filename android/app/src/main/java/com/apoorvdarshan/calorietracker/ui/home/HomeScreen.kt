@@ -455,6 +455,15 @@ DisposableEffect(lifecycleOwner, vm) {
         reportSheetState = req
         container.navigator.pendingReportRequest.value = null
     }
+    val pendingMealAction by container.navigator.pendingMealLogAction.collectAsState()
+    LaunchedEffect(pendingMealAction) {
+        val action = pendingMealAction ?: return@LaunchedEffect
+        container.navigator.pendingMealLogAction.value = null
+        when (action) {
+            "camera" -> performFoodLogMethod(FoodLogMethod.CAMERA)
+            "gallery" -> performFoodLogMethod(FoodLogMethod.PHOTOS)
+        }
+    }
 
     // The plans, once, after the food of the last free scan: over Home alone, so nothing else
     // may have taken the screen (every dialog, sheet and system prompt takes the focus).
@@ -1273,6 +1282,10 @@ DisposableEffect(lifecycleOwner, vm) {
                 } else {
                     vm.clearLabelScanBarcode()
                 }
+            },
+            onOpenGallery = {
+                showCameraCapture = false
+                performFoodLogMethod(FoodLogMethod.PHOTOS)
             }
         )
     }

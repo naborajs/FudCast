@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -106,7 +107,8 @@ fun InAppCameraCaptureDialog(
     onDismiss: () -> Unit,
     barcode: FudCameraBarcode? = null,
     initialFoodFlash: CameraFlashMode? = null,
-    onFoodFlashChanged: (CameraFlashMode) -> Unit = {}
+    onFoodFlashChanged: (CameraFlashMode) -> Unit = {},
+    onOpenGallery: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val cameraOpenError = stringResource(R.string.camera_error_open)
@@ -374,6 +376,38 @@ fun InAppCameraCaptureDialog(
             if (mode == FudCameraMode.BARCODE) {
                 BarcodeModeHint()
             } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                if (onOpenGallery != null) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(enabled = !isCapturing, role = Role.Button, onClick = onOpenGallery)
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.PhotoLibrary,
+                                contentDescription = "Upload from Gallery",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Text("Gallery", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                    }
+                } else {
+                    Spacer(Modifier.size(48.dp))
+                }
             IconButton(
                 onClick = {
                     val capture = imageCapture ?: return@IconButton
@@ -440,6 +474,8 @@ fun InAppCameraCaptureDialog(
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.25f))
                     )
                 }
+            }
+                Spacer(Modifier.size(64.dp))
             }
             }
             if (FudCameraRules.showsModeSwitcher(barcodeAvailable, autoDetect)) {
