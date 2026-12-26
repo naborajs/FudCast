@@ -50,6 +50,12 @@ class AppNavigator(private val today: () -> LocalDate = { LocalDate.now() }) {
     /** A food entry waiting for Home to open its edit sheet. */
     val pendingFoodEntry = MutableStateFlow<UUID?>(null)
 
+    /** Notification deep link asking Home to open the Daily / Weekly Report sheet for a date. */
+    val pendingReportRequest = MutableStateFlow<Pair<LocalDate, String>?>(null)
+
+    /** Notification action asking Home to launch camera ("camera") or gallery picker ("gallery"). */
+    val pendingMealLogAction = MutableStateFlow<String?>(null)
+
     private val _requests = MutableSharedFlow<NavRequest>(extraBufferCapacity = 8)
     val requests: SharedFlow<NavRequest> = _requests.asSharedFlow()
 
@@ -126,6 +132,18 @@ class AppNavigator(private val today: () -> LocalDate = { LocalDate.now() }) {
         refreshDiaryDates()
         homeDiaryDate.value = date
         pendingFoodEntry.value = id
+        showTab(FudAIRoutes.HOME)
+    }
+
+    fun showDailyReport(date: LocalDate, tab: String = "daily") {
+        refreshDiaryDates()
+        homeDiaryDate.value = date
+        pendingReportRequest.value = date to tab
+        showTab(FudAIRoutes.HOME)
+    }
+
+    fun requestMealLogAction(action: String) {
+        pendingMealLogAction.value = action
         showTab(FudAIRoutes.HOME)
     }
 }

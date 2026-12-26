@@ -8,6 +8,8 @@
         <exclude domain="sharedpref" path="fudcast_telemetry.xml" />
         <exclude domain="sharedpref" path="fudcast_weekly_checkin.xml" />
         <exclude domain="sharedpref" path="fudcast_local_food_memory.xml" />
+        <exclude domain="sharedpref" path="fudcast_meal_reminders.xml" />
+        <exclude domain="sharedpref" path="fudcast_ai_activity_log.xml" />
         <exclude domain="sharedpref" path="fudai_secure_keys.xml" />
     </cloud-backup>
     <device-transfer>
@@ -17,5 +19,7 @@
         <exclude domain="sharedpref" path="fudcast_telemetry.xml" />
         <exclude domain="sharedpref" path="fudcast_weekly_checkin.xml" />
         <exclude domain="sharedpref" path="fudcast_local_food_memory.xml" />
+        <exclude domain="sharedpref" path="fudcast_meal_reminders.xml" />
+        <exclude domain="sharedpref" path="fudcast_ai_activity_log.xml" />
     </device-transfer>
 </data-extraction-rules>

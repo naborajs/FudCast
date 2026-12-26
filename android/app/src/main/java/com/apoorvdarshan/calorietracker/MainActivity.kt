@@ -97,12 +97,31 @@ open class MainActivity : AppCompatActivity() {
         intent.action = null
     }
 
+    private fun handleReportIntent(intent: Intent?) {
+        val dateRaw = intent?.getStringExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_DATE)
+        if (!dateRaw.isNullOrBlank()) {
+            val tab = intent.getStringExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_TAB) ?: "daily"
+            val parsedDate = runCatching { java.time.LocalDate.parse(dateRaw) }.getOrDefault(java.time.LocalDate.now())
+            intent.removeExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_DATE)
+            intent.removeExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_TAB)
+            (application as FudAIApp).container.navigator.showDailyReport(parsedDate, tab)
+            launchState.taskLaunch = true
+        }
+        val mealAction = intent?.getStringExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_MEAL_LOG_ACTION)
+        if (!mealAction.isNullOrBlank()) {
+            intent.removeExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_MEAL_LOG_ACTION)
+            (application as FudAIApp).container.navigator.requestMealLogAction(mealAction)
+            launchState.taskLaunch = true
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShareIntent(intent)
         handleQuickActionIntent(intent)
         handlePlayStoreIntent(intent)
+        handleReportIntent(intent)
         handleWrappedDebugIntent(intent)
         com.apoorvdarshan.calorietracker.ui.wrapped.WrappedNotifications.handleIntent(intent)
         handleVoiceIntent(intent)
@@ -257,6 +276,7 @@ open class MainActivity : AppCompatActivity() {
         handleShareIntent(intent)
         handleQuickActionIntent(intent)
         handlePlayStoreIntent(intent)
+        handleReportIntent(intent)
         handleWrappedDebugIntent(intent)
         com.apoorvdarshan.calorietracker.ui.wrapped.WrappedNotifications.handleIntent(intent)
         // Preserve an external request while onboarding or activity recreation delays it.

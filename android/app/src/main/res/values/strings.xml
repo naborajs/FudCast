@@ -432,7 +432,7 @@
     <string name="home_menu_camera">Camera</string>
     <string name="home_menu_barcode">Barcode</string>
     <string name="home_menu_nutrition_label">Nutrition Label</string>
-    <string name="home_menu_from_photos">From Photos</string>
+    <string name="home_menu_from_photos">Upload from Gallery</string>
     <string name="home_menu_text_input">Text Input</string>
     <string name="home_menu_voice">Voice</string>
     <string name="home_menu_manual_entry">Manual Entry</string>

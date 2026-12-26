@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,7 +44,12 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun DiaryDateHeader(date: LocalDate, today: LocalDate, onPick: (LocalDate) -> Unit) {
+internal fun DiaryDateHeader(
+    date: LocalDate,
+    today: LocalDate,
+    onPick: (LocalDate) -> Unit,
+    onOpenReport: (() -> Unit)? = null
+) {
     val locale = LocalConfiguration.current.locales[0]
     val planned = FoodPlanning.isPlanned(date, today)
     var showCalendar by rememberSaveable { mutableStateOf(false) }
@@ -79,6 +85,19 @@ internal fun DiaryDateHeader(date: LocalDate, today: LocalDate, onPick: (LocalDa
                         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), CircleShape)
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                         .testTag("home.planned")
+                )
+            }
+        }
+        if (onOpenReport != null) {
+            IconButton(
+                onClick = onOpenReport,
+                modifier = Modifier.testTag("home.report").size(44.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Assessment,
+                    contentDescription = "Daily & Weekly Report",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

@@ -174,6 +174,15 @@ open class FudAIApp : Application() {
                 }
             }
         )
+        // Local-only privacy-safe AI activity log (model/fallback/latency metadata only).
+        val activityPrefs = getSharedPreferences("fudcast_ai_activity_log", MODE_PRIVATE)
+        com.apoorvdarshan.calorietracker.services.ai.AiActivityLog.installSharedPersistence(
+            object : com.apoorvdarshan.calorietracker.services.ai.AiActivityLog.Persistence {
+                override fun load(): String? = activityPrefs.getString("entries_v1", null)
+                override fun save(raw: String) { activityPrefs.edit().putString("entries_v1", raw).apply() }
+                override fun clear() { activityPrefs.edit().remove("entries_v1").apply() }
+            }
+        )
         // RevenueCat must be configured before the container reads its app user id.
         runCatching { BillingManager.configure(this) }
             .onFailure { Log.e("FudAIApp", "RevenueCat configure failed", it) }
@@ -721,6 +730,9 @@ class AppContainer(app: FudAIApp) {
             notifications.scheduleFastingGoal(fastingRepository.active())
         } else {
             notifications.cancelFastingGoal()
+        }
+        runCatching {
+            com.apoorvdarshan.calorietracker.services.SmartMealReminderService.refreshAlarms(appContext)
         }
     }
 

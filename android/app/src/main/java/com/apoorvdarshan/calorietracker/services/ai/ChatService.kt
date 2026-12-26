@@ -150,6 +150,7 @@ class ChatService(
             history.sumOf { it.contextContent.length / 4 }
         val isFudCastPrimary = provider in AIProvider.fudCastProviders
 
+        val primaryStartMs = System.currentTimeMillis()
         return try {
             proposals?.reset()
             if (isFudCastPrimary && !quotaTracker.canUse(model, estimatedTokens)) {
@@ -160,10 +161,27 @@ class ChatService(
                 tools, imageBytes, maxTokens, requestTimeoutSeconds, toolFreeSystemPrompt
             )
             if (isFudCastPrimary) quotaTracker.recordUsage(model, estimatedTokens + (reply.length / 4))
+            AiActivityLog.shared.record(
+                task = AiTaskKind.COACH_CHAT,
+                provider = provider.apiKeyBrandName,
+                model = model,
+                usedFallback = false,
+                latencyMs = System.currentTimeMillis() - primaryStartMs,
+                success = true
+            )
             reply
         } catch (primaryError: Throwable) {
             if (primaryError is kotlinx.coroutines.CancellationException) throw primaryError
             if (isFudCastPrimary) recordQuotaError(model, primaryError)
+            AiActivityLog.shared.record(
+                task = AiTaskKind.COACH_CHAT,
+                provider = provider.apiKeyBrandName,
+                model = model,
+                usedFallback = false,
+                latencyMs = System.currentTimeMillis() - primaryStartMs,
+                success = false,
+                errorNote = (primaryError as? AiError)?.kind?.name ?: primaryError.javaClass.simpleName
+            )
             val fallback = currentFallbackConfig(
                 hasImage = imageBytes != null,
                 primary = provider,
@@ -179,6 +197,7 @@ class ChatService(
             } else null) ?: throw primaryError
             // The fallback answers from scratch, so cards from the failed attempt are dropped.
             proposals?.reset()
+            val fallbackStartMs = System.currentTimeMillis()
             val reply = try {
                 runProvider(
                     fallback.provider, fallback.model, fallback.baseUrl, fallback.apiKey,
@@ -188,11 +207,30 @@ class ChatService(
             } catch (fallbackError: Throwable) {
                 if (fallbackError is kotlinx.coroutines.CancellationException) throw fallbackError
                 if (fallback.provider in AIProvider.fudCastProviders) recordQuotaError(fallback.model, fallbackError)
+                AiActivityLog.shared.record(
+                    task = AiTaskKind.COACH_CHAT,
+                    provider = fallback.provider.apiKeyBrandName,
+                    model = fallback.model,
+                    usedFallback = true,
+                    primaryModel = model,
+                    latencyMs = System.currentTimeMillis() - fallbackStartMs,
+                    success = false,
+                    errorNote = (fallbackError as? AiError)?.kind?.name ?: fallbackError.javaClass.simpleName
+                )
                 throw fallbackError
             }
             if (fallback.provider in AIProvider.fudCastProviders) {
                 quotaTracker.recordUsage(fallback.model, estimatedTokens + (reply.length / 4))
             }
+            AiActivityLog.shared.record(
+                task = AiTaskKind.COACH_CHAT,
+                provider = fallback.provider.apiKeyBrandName,
+                model = fallback.model,
+                usedFallback = true,
+                primaryModel = model,
+                latencyMs = System.currentTimeMillis() - fallbackStartMs,
+                success = true
+            )
             reply
         }
     }

@@ -1,8 +1,12 @@
 package com.apoorvdarshan.calorietracker.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.material.icons.outlined.AccessAlarm
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -17,7 +21,15 @@ import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -27,8 +39,12 @@ import com.apoorvdarshan.calorietracker.AppContainer
 import com.apoorvdarshan.calorietracker.R
 import com.apoorvdarshan.calorietracker.models.WaterQuickAddPresets
 import com.apoorvdarshan.calorietracker.models.WaterUnit
+import com.apoorvdarshan.calorietracker.services.MealPatternAnalyzer
+import com.apoorvdarshan.calorietracker.services.SmartMealReminderService
+import com.apoorvdarshan.calorietracker.ui.components.AppChip
 import com.apoorvdarshan.calorietracker.ui.components.AppLayout
 import com.apoorvdarshan.calorietracker.ui.components.AppMeaning
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun TrackingSettings(
@@ -114,6 +130,7 @@ internal fun TrackingSettings(
             NotificationTypeRows(
                 ui = ui,
                 vm = vm,
+                container = container,
                 onDailySummaryChange = onDailySummaryToggle
             )
             SettingsDivider()
@@ -132,8 +149,17 @@ internal fun TrackingSettings(
 private fun NotificationTypeRows(
     ui: SettingsUiState,
     vm: SettingsViewModel,
+    container: AppContainer,
     onDailySummaryChange: (Boolean) -> Unit
 ) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val allEntries by container.foodRepository.entries.collectAsState(initial = emptyList())
+    var smartEnabled by remember(ctx) { mutableStateOf(SmartMealReminderService.isEnabled(ctx)) }
+    var smartLead by remember(ctx) { mutableIntStateOf(SmartMealReminderService.leadMinutes(ctx)) }
+    val learnedWindows = remember(allEntries, smartLead) {
+        MealPatternAnalyzer.analyze(allEntries, leadMinutes = smartLead)
+    }
     Text(
         stringResource(R.string.settings_notification_types),
         fontSize = 13.sp,
@@ -149,6 +175,45 @@ private fun NotificationTypeRows(
         help = R.string.settings_help_food_reminders,
         onChange = vm::setStreakReminderEnabled
     )
+    SettingsDivider()
+    ToggleRow(
+        "Smart meal reminders",
+        smartEnabled,
+        icon = Icons.Outlined.AccessAlarm,
+        color = AppMeaning.Food,
+        onChange = { on ->
+            smartEnabled = on
+            SmartMealReminderService.setEnabled(ctx, on)
+            scope.launch { SmartMealReminderService.refreshAlarms(ctx) }
+        }
+    )
+    if (smartEnabled) {
+        Column(
+            modifier = Modifier.padding(start = SettingsTextInset, end = AppLayout.CardPadding, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(10, 15, 30).forEach { mins ->
+                    AppChip(
+                        "${mins}m before",
+                        selected = smartLead == mins,
+                        onClick = {
+                            smartLead = mins
+                            SmartMealReminderService.setLeadMinutes(ctx, mins)
+                            scope.launch { SmartMealReminderService.refreshAlarms(ctx) }
+                        }
+                    )
+                }
+            }
+            if (learnedWindows.isEmpty()) {
+                SettingNote("Log at least 2 meals per slot (Breakfast, Lunch, Snack, Dinner) to learn your eating times automatically.")
+            } else {
+                learnedWindows.forEach { w ->
+                    SettingNote(w.formatLabel(smartLead))
+                }
+            }
+        }
+    }
     SettingsDivider()
     ToggleRow(
         stringResource(R.string.settings_notif_daily_summary),
