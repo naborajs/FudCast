@@ -106,7 +106,10 @@ internal fun SettingsUiState.conflicts(
 @Composable
 internal fun AiProviderSettings(
     ui: SettingsUiState, vm: SettingsViewModel, geminiTimeout: Int,
-    openAccess: () -> Unit, onSheet: (SettingsSheet) -> Unit
+    openAccess: () -> Unit,
+    openSpeech: () -> Unit = {},
+    openVoice: () -> Unit = {},
+    onSheet: (SettingsSheet) -> Unit
 ) {
     val servers by vm.container.prefs.modelServers.collectAsState(initial = null)
     val activeServers = servers ?: return
@@ -115,7 +118,7 @@ internal fun AiProviderSettings(
     var downloads by remember { mutableStateOf(target == SettingsTarget.DOWNLOADS) }
     var advanced by remember { mutableStateOf(target == SettingsTarget.ADVANCED) }
     var instructions by remember { mutableStateOf(target == SettingsTarget.INSTRUCTIONS) }
-    FudCastRoutingQuotaCard(ui)
+    FudCastRoutingQuotaCard(ui, openSpeech = openSpeech, openVoice = openVoice)
     for (primary in listOf(ModelSlot.PHOTO, ModelSlot.TEXT)) {
         SectionCard(
             title = stringResource(primary.group),
@@ -129,6 +132,7 @@ internal fun AiProviderSettings(
             }
         }
     }
+    CoachTaskRoutingCard(ui, vm)
     SectionCard(target = target.takeIf { it in listOf(SettingsTarget.KEYS, SettingsTarget.DOWNLOADS, SettingsTarget.ADVANCED, SettingsTarget.INSTRUCTIONS) }) {
         SettingRow(stringResource(R.string.model_keys), "", Icons.Outlined.Key, expanded = keys) { keys = !keys }
         if (keys) ProviderKeys(vm, ui.providerKeyRevision, ui.selectedAI)
@@ -173,7 +177,49 @@ internal fun AiProviderSettings(
 }
 
 @Composable
-private fun FudCastRoutingQuotaCard(ui: SettingsUiState) {
+private fun CoachTaskRoutingCard(ui: SettingsUiState, vm: SettingsViewModel) {
+    SectionCard(
+        title = "Coach Chat API (Optional Split)",
+        footer = "Use a separate API/model strictly for Coach chat — handy when spreading free-tier limits across Gemini, NVIDIA, Groq, or OpenRouter."
+    ) {
+        ToggleRow(
+            label = "Separate Coach Chat provider",
+            checked = ui.separateCoachProviderEnabled,
+            icon = Icons.Outlined.Psychology,
+            onChange = { enabled -> vm.setCoachModelChoice(enabled = enabled) }
+        )
+        if (ui.separateCoachProviderEnabled) {
+            SettingsDivider()
+            SettingChoiceRow(
+                label = "Coach provider",
+                selection = ui.selectedCoachAI,
+                options = AIProvider.remoteTextProviders,
+                icon = Icons.Outlined.Tune,
+                optionLabel = { stringResource(it.displayNameRes) },
+                onSelect = { provider -> vm.setCoachModelChoice(enabled = true, provider = provider, model = provider.defaultTextModel) }
+            )
+            val modelChoices = ui.selectedCoachAI.textModels
+            if (modelChoices.isNotEmpty()) {
+                SettingsDivider()
+                SettingChoiceRow(
+                    label = "Coach model",
+                    selection = ui.selectedCoachModel,
+                    options = modelChoices,
+                    icon = Icons.Outlined.Numbers,
+                    optionLabel = { it },
+                    onSelect = { model -> vm.setCoachModelChoice(enabled = true, provider = ui.selectedCoachAI, model = model) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FudCastRoutingQuotaCard(
+    ui: SettingsUiState,
+    openSpeech: () -> Unit = {},
+    openVoice: () -> Unit = {}
+) {
     val tracker = AiQuotaTracker.shared
     val activityLog = AiActivityLog.shared
     val entries by activityLog.entries.collectAsState()
@@ -187,17 +233,31 @@ private fun FudCastRoutingQuotaCard(ui: SettingsUiState) {
     val flash35 = remember(entries) { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_35_FLASH_LITE) }
     val flash31 = remember(entries) { tracker.quotaSummary(AiQuotaTracker.MODEL_GEMINI_31_FLASH_LITE) }
     val textChoice = if (ui.separateTextProviderEnabled) "${stringResource(ui.selectedTextAI.displayNameRes)} · ${ui.selectedTextModel}" else "Same as photo"
+    val coachChoice = if (ui.separateCoachProviderEnabled) "${stringResource(ui.selectedCoachAI.displayNameRes)} · ${ui.selectedCoachModel}" else "Same as typed text"
     val photoBackup = if (ui.fallbackEnabled) "${stringResource(ui.fallbackProvider.displayNameRes)} · ${ui.fallbackModel}" else "Auto quota fallback"
+    val sttLabel = stringResource(ui.selectedSpeech.displayNameRes)
 
-    SectionCard(title = "AI Status, Models & Activity") {
+    SectionCard(title = "Task Routing, Quotas & Activity") {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = AppLayout.CardPadding, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            RoutingQuotaLine("Photo Primary", "${stringResource(ui.selectedAI.displayNameRes)} · ${ui.selectedModel}")
-            RoutingQuotaLine("Photo Fallback", photoBackup)
-            RoutingQuotaLine("Text / Coach", textChoice)
-            RoutingQuotaLine("Voice", "Gemini 4 Live (Free)")
+            RoutingQuotaLine("Photo Scan", "${stringResource(ui.selectedAI.displayNameRes)} · ${ui.selectedModel}")
+            RoutingQuotaLine("Photo Backup", photoBackup)
+            RoutingQuotaLine("Typed Meal Log", textChoice)
+            RoutingQuotaLine("Coach Chat", coachChoice)
+            RoutingQuotaLine("Voice / Speaking", "Live Voice (tap below to configure)")
+            RoutingQuotaLine("Recorded Speech", sttLabel)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(
+                    onClick = openVoice,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                ) { Text("Voice API", fontSize = 12.sp, color = AppColors.AccentBlue) }
+                TextButton(
+                    onClick = openSpeech,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                ) { Text("Speech STT API", fontSize = 12.sp, color = AppColors.AccentBlue) }
+            }
             SettingsDivider(inset = 0.dp)
             RoutingQuotaLine(
                 "Today's Quotas",
