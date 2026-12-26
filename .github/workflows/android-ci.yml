@@ -51,7 +51,9 @@ jobs:
           ./gradlew :app:testDebugUnitTest -PworkoutVectors=none \
             --tests "com.apoorvdarshan.calorietracker.ui.onboarding.*" \
             --tests "com.apoorvdarshan.calorietracker.services.ai.AiQuotaTrackerTest" \
+            --tests "com.apoorvdarshan.calorietracker.services.ai.AiActivityLogTest" \
             --tests "com.apoorvdarshan.calorietracker.services.ai.PromptSafetyTest" \
+            --tests "com.apoorvdarshan.calorietracker.services.MealPatternAnalyzerTest" \
             --tests "com.apoorvdarshan.calorietracker.services.update.AndroidUpdateCheckerTest" \
             --tests "com.apoorvdarshan.calorietracker.services.update.InAppApkUpdaterTest" \
             --tests "com.apoorvdarshan.calorietracker.services.voice.VoiceInstructionsTest" \
@@ -60,6 +62,7 @@ jobs:
             --tests "com.apoorvdarshan.calorietracker.ui.home.HomeStreakCalculatorTest" \
             --tests "com.apoorvdarshan.calorietracker.ui.home.YearProgressCalculatorTest" \
             --tests "com.apoorvdarshan.calorietracker.ui.home.PendingReviewStateTest" \
+            --tests "com.apoorvdarshan.calorietracker.ui.home.DailyReportCalculatorTest" \
             --tests "com.apoorvdarshan.calorietracker.data.LocalFoodDatabaseTest" \
             --tests "com.apoorvdarshan.calorietracker.models.NutritionGoalParityTest" \
             --tests "com.apoorvdarshan.calorietracker.models.UserProfileGoalFormulaTest" \
