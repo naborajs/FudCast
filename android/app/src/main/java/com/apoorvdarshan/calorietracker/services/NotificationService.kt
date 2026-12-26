@@ -506,6 +506,9 @@ class NotificationService(private val context: Context) {
         const val EXTRA_TEXT = "text"
         const val EXTRA_REQUEST = "request"
         const val EXTRA_FASTING_GOAL_MINUTES = "fasting_goal_minutes"
+        const val EXTRA_OPEN_REPORT_DATE = "open_daily_report_date"
+        const val EXTRA_OPEN_REPORT_TAB = "open_report_tab"
+        const val EXTRA_MEAL_LOG_ACTION = "meal_log_action"
         private const val GOAL_NOTIFICATION_ID = 4242
         private const val APP_UPDATE_NOTIFICATION_ID = 5555
         private const val PRODUCT_HUNT_NOTIFICATION_ID = 6666
@@ -754,14 +757,15 @@ class ReminderReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val dynamicText = runCatching { dailySummaryText(context) }
-                    .onFailure { Log.w(TAG, "Unable to build measured daily summary", it) }
+                val reportDate = LocalDate.now()
+                val dynamicText = runCatching { dailySummaryText(context, reportDate) }
+                    .onFailure { Log.w(TAG, "Unable to build daily summary", it) }
                     .getOrNull()
-                postNotification(
+                postDailySummaryNotification(
                     context = context,
-                    channel = NotificationService.CHANNEL_DAILY,
                     title = title,
                     text = dynamicText ?: fallbackText,
+                    reportDate = reportDate,
                     request = request
                 )
             } finally {
@@ -770,22 +774,79 @@ class ReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun dailySummaryText(context: Context): String? {
+    private fun postDailySummaryNotification(
+        context: Context,
+        title: String,
+        text: String,
+        reportDate: LocalDate,
+        request: Int
+    ) {
+        val dailyIntent = Intent(context, MainActivity::class.java).apply {
+            component = ComponentName(context, MainActivity::class.java)
+            setPackage(context.packageName)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(NotificationService.EXTRA_OPEN_REPORT_DATE, reportDate.toString())
+            putExtra(NotificationService.EXTRA_OPEN_REPORT_TAB, "daily")
+        }
+        val weeklyIntent = Intent(context, MainActivity::class.java).apply {
+            component = ComponentName(context, MainActivity::class.java)
+            setPackage(context.packageName)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(NotificationService.EXTRA_OPEN_REPORT_DATE, reportDate.toString())
+            putExtra(NotificationService.EXTRA_OPEN_REPORT_TAB, "weekly")
+        }
+        val dailyPi = PendingIntent.getActivity(
+            context, request * 10 + 1, dailyIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val weeklyPi = PendingIntent.getActivity(
+            context, request * 10 + 2, weeklyIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+
+        val notif = NotificationCompat.Builder(context, NotificationService.CHANNEL_DAILY)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(dailyPi)
+            .addAction(0, "Daily Report", dailyPi)
+            .addAction(0, "Weekly Report", weeklyPi)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notifySafely(context, request, notif)
+    }
+
+    private suspend fun dailySummaryText(context: Context, reportDate: LocalDate): String? {
         val app = context.applicationContext as? FudAIApp ?: return null
         val container = app.container
-        if (!container.prefs.healthConnectEnabled.first()) return null
-        if (!container.health.hasEnergyRead() || !container.health.hasBackgroundRead()) return null
+        val foods = container.foodRepository.entries.first()
+        val waters = container.waterRepository.entries.first()
+        val workouts = container.workoutRepository.completedSessions.first()
+        val profile = container.profileRepository.current()
+        val report = com.apoorvdarshan.calorietracker.ui.home.DailyReportCalculator.computeDaily(
+            date = reportDate,
+            allFoods = foods,
+            allWaters = waters,
+            allWorkouts = workouts,
+            calorieGoal = profile?.effectiveCalories ?: 0,
+            proteinGoal = profile?.effectiveProtein ?: 0,
+            carbsGoal = profile?.effectiveCarbs ?: 0,
+            fatGoal = profile?.effectiveFat ?: 0,
+            waterGoalMl = container.prefs.waterDailyGoalMl.first()
+        )
+        val localText = com.apoorvdarshan.calorietracker.ui.home.DailyReportCalculator.formatNotificationBody(report)
 
-        val today = LocalDate.now()
-        val energy = container.health.readEnergyForDay(today) ?: return null
-        val profileBmr = container.profileRepository.current()?.bmr?.roundToInt()
+        if (!container.prefs.healthConnectEnabled.first()) return localText
+        if (!container.health.hasEnergyRead() || !container.health.hasBackgroundRead()) return localText
+        val energy = container.health.readEnergyForDay(reportDate) ?: return localText
+        val profileBmr = profile?.bmr?.roundToInt()
         val burned = DailySummaryPolicy.resolveBurnedCalories(
             measuredTotalCalories = energy.totalCalories,
             externalActiveCalories = energy.activeCalories,
             profileBmrCalories = profileBmr
-        ) ?: return null
-        val eaten = container.foodRepository.entriesForDate(today).first().sumOf { it.calories }
-        val balance = DailySummaryPolicy.balance(eatenCalories = eaten, burnedCalories = burned)
+        ) ?: return localText
+        val balance = DailySummaryPolicy.balance(eatenCalories = report.totalCalories, burnedCalories = burned)
         // The balance is decided in kcal; only the numbers shown convert.
         val energyUnit = container.prefs.energyUnit.first()
         val shownEaten = energyUnit.displayValue(balance.eatenCalories)
