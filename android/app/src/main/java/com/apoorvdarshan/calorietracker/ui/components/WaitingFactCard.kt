@@ -14,14 +14,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -35,6 +38,7 @@ import com.apoorvdarshan.calorietracker.R
 import com.apoorvdarshan.calorietracker.ui.theme.AppColors
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val facts = listOf(
@@ -45,14 +49,29 @@ private val facts = listOf(
     R.string.waiting_fact_strength
 )
 
-/** A bundled fact stays put while the analysis stages and elapsed time update. */
+/** Shows context-aware witty tips & nutrition facts while the AI analyzes a meal. */
 @Composable
-internal fun WaitingFactCard(modifier: Modifier = Modifier) {
+internal fun WaitingFactCard(
+    modifier: Modifier = Modifier,
+    loadingContext: LoadingContext? = null
+) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val language = WaitingFactCatalog.language(locale)
     val token = rememberSaveable(language) { WaitingFactFeed.pick(language, "").token }
     val fact = remember(language, token) { WaitingFactFeed.pick(language, token) }
+    val tipPool = remember(loadingContext) {
+        loadingContext?.let { ContextualLoadingMessages.poolFor(it) }
+    }
+    var tipIndex by rememberSaveable(loadingContext?.hour, loadingContext?.mealCount) { mutableIntStateOf(0) }
+    LaunchedEffect(tipPool) {
+        if (!tipPool.isNullOrEmpty()) {
+            while (true) {
+                delay(4_500L)
+                tipIndex = (tipIndex + 1) % tipPool.size
+            }
+        }
+    }
     LaunchedEffect(language) {
         withContext(Dispatchers.IO) { WaitingFactFeed.prepare(context.applicationContext, language) }
     }
@@ -73,23 +92,31 @@ internal fun WaitingFactCard(modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.Lightbulb, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
             Text(
-                stringResource(R.string.waiting_fact_heading),
+                if (!tipPool.isNullOrEmpty()) "While we crunch the numbers" else stringResource(R.string.waiting_fact_heading),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
-        val measurement = fact.measurement
-        if (measurement == null) {
+        if (!tipPool.isNullOrEmpty()) {
             Text(
-                stringResource(facts[fact.index]),
+                tipPool[tipIndex % tipPool.size],
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
         } else {
-            MeasurementText(measurement, locale)
+            val measurement = fact.measurement
+            if (measurement == null) {
+                Text(
+                    stringResource(facts[fact.index]),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            } else {
+                MeasurementText(measurement, locale)
+            }
         }
     }
 }

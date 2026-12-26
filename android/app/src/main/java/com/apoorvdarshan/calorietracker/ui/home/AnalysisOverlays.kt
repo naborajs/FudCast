@@ -35,6 +35,7 @@ import com.apoorvdarshan.calorietracker.R
 import com.apoorvdarshan.calorietracker.services.FoodImageDecoder
 import com.apoorvdarshan.calorietracker.services.ai.AnalysisProgressState
 import com.apoorvdarshan.calorietracker.ui.components.AppLayout
+import com.apoorvdarshan.calorietracker.ui.components.LoadingContext
 import com.apoorvdarshan.calorietracker.ui.components.WaitingFactCard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,6 +44,7 @@ import kotlinx.coroutines.withContext
 internal fun AnalyzingOverlay(
     imageBytes: ByteArray? = null,
     progress: AnalysisProgressState? = null,
+    loadingContext: LoadingContext? = null,
     onCancel: (() -> Unit)? = null
 ) {
     // Match iOS: an opaque analysis surface with progress, a fact, and Cancel.
@@ -106,7 +108,7 @@ internal fun AnalyzingOverlay(
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
-            WaitingFactCard()
+            WaitingFactCard(loadingContext = loadingContext)
             // A slow or stalled provider used to leave this screen up with no way out (#357).
             onCancel?.let { cancel ->
                 SheetCancelButton(cancel)

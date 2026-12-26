@@ -157,6 +157,8 @@ data class HomeUiState(
     val error: String? = null,
     /** When true, the error dialog's primary action opens the food camera instead of retrying. */
     val errorOffersScanLabel: Boolean = false,
+    /** Friendly witty popup shown when the AI detects a non-food object (e.g. pencil case, laptop). */
+    val nonFoodMessage: String? = null,
 /** Daily step total from Health Connect for [date]; null when health is off, unreadable, or loading. */
     val dailySteps: Int? = null,
     val maintenance: DiaryMaintenance? = null,
@@ -573,14 +575,28 @@ viewModelScope.launch {
         }
     }
 
+    fun dismissNonFood() {
+        _ui.value = _ui.value.copy(nonFoodMessage = null)
+    }
+
     /** Hosted AI quota / no-plan errors open the paywall flow instead of an error dialog. */
     private fun showAnalysisError(e: AiError) {
+        if (e is AiError.NotFood) {
+            _ui.value = _ui.value.copy(
+                analyzing = false,
+                error = null,
+                errorOffersScanLabel = false,
+                nonFoodMessage = com.apoorvdarshan.calorietracker.ui.components.ContextualLoadingMessages.nonFoodRoast(e.detectedObject)
+            )
+            return
+        }
         val routed = container.hostedUi.handle(e)
         routedFailureMessage = if (routed) e.userMessage(container.appContext) else null
         _ui.value = _ui.value.copy(
             analyzing = false,
             error = if (routed) null else e.userMessage(container.appContext),
-            errorOffersScanLabel = false
+            errorOffersScanLabel = false,
+            nonFoodMessage = null
         )
     }
 

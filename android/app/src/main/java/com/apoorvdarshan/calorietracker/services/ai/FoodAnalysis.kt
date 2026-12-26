@@ -268,6 +268,12 @@ internal object FoodJsonParser {
         val extractedJson = extractJson(text)
         val json = runCatching { JSONObject(extractedJson) }.getOrNull()
             ?: throw AiError.InvalidResponse
+        if (json.optBoolean("not_food", false)) {
+            val detected = json.optString("detected_object")
+                .trim()
+                .takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            throw AiError.NotFood(detected)
+        }
         val name = json.optString("name").takeIf { it.isNotEmpty() } ?: throw AiError.InvalidResponse
         // Rejected when missing, as on iOS: filled in as 0, the meal would be logged as 0 kcal.
         val calories = optDouble(json, "calories")?.toInt() ?: throw AiError.InvalidResponse
@@ -499,6 +505,12 @@ internal object FoodJsonParser {
         val extractedJson = extractJson(text)
         val json = runCatching { JSONObject(extractedJson) }.getOrNull()
             ?: throw AiError.InvalidResponse
+        if (json.optBoolean("not_food", false)) {
+            val detected = json.optString("detected_object")
+                .trim()
+                .takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            throw AiError.NotFood(detected)
+        }
         val name = json.optString("name").takeIf { it.isNotEmpty() } ?: throw AiError.InvalidResponse
         fun optDouble(key: String): Double? =
             optDouble(json, key)
