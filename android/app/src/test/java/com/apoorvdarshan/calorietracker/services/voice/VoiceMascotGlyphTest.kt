@@ -15,8 +15,8 @@ class VoiceMascotGlyphTest {
     }
 
     @Test
-    fun theTileStartsAsBruleeWhichIsTheDefaultMascot() {
-        assertEquals(VoiceMascot.BRULEE, VoiceMascotPreferences().selected)
-        assertEquals(R.drawable.ic_tile_mascot_brulee, VoiceMascotPreferences().selected.glyph)
+    fun theTileStartsAsOrbWhichIsTheDefaultMascot() {
+        assertEquals(VoiceMascot.ORB, VoiceMascotPreferences().selected)
+        assertEquals(R.drawable.ic_voice_orb, VoiceMascotPreferences().selected.glyph)
     }
 }

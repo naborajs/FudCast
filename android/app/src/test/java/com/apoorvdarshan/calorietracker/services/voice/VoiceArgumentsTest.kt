@@ -93,6 +93,8 @@ class VoiceArgumentsTest {
         assertEquals(SettingValue.Appearance("natureDark"), VoiceSettingValues.parse(VoiceSettingKey.APPEARANCE, "Nature dark", voices))
         assertEquals(SettingValue.Appearance("signal"), VoiceSettingValues.parse(VoiceSettingKey.APPEARANCE, "Signal", voices))
         assertEquals(SettingValue.Appearance("signalDark"), VoiceSettingValues.parse(VoiceSettingKey.APPEARANCE, "Signal dark", voices))
+        assertEquals(SettingValue.Appearance("cobalt"), VoiceSettingValues.parse(VoiceSettingKey.APPEARANCE, "Cobalt", voices))
+        assertEquals(SettingValue.Appearance("cobaltDark"), VoiceSettingValues.parse(VoiceSettingKey.APPEARANCE, "Cobalt dark", voices))
         assertEquals(SettingValue.Units(metric = false), VoiceSettingValues.parse(VoiceSettingKey.UNITS, "imperial", voices))
         assertEquals(SettingValue.Amount(2_200), VoiceSettingValues.parse(VoiceSettingKey.CALORIE_GOAL, "2200 kcal", voices))
         assertEquals(SettingValue.Amount(2_250), VoiceSettingValues.parse(VoiceSettingKey.CALORIE_GOAL, "2,250", voices))

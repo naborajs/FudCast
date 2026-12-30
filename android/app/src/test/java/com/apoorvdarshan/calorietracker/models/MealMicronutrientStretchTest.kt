@@ -119,14 +119,14 @@ class MealMicronutrientStretchTest {
             servingSizeGrams = 250.0
         )
         val added = withoutIngredients.applyingIngredientChanges(listOf(chicken))
-        assertEquals(6.0, added.sugar!!, 0.0)
-        assertEquals(400.0, added.sodium!!, 0.0)
+        assertEquals(2.4, added.sugar!!, 0.0001)
+        assertEquals(160.0, added.sodium!!, 0.0001)
         assertEquals(100.0, added.servingSizeGrams!!, 0.0)
 
         val emptied = added.applyingIngredientChanges(emptyList())
         assertEquals(0.0, emptied.sugar!!, 0.0)
         assertEquals(0.0, emptied.sodium!!, 0.0)
-        assertEquals(100.0, emptied.servingSizeGrams!!, 0.0)
+        assertNull(emptied.servingSizeGrams)
         assertEquals(0, emptied.calories)
     }
 }

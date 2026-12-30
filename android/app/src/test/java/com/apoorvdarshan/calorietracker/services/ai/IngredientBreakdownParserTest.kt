@@ -93,7 +93,7 @@ class IngredientBreakdownParserTest {
     }
 
     @Test
-    fun malformedIngredientDropsTheWholeBreakdownAndKeepsMealTotals() {
+    fun malformedIngredientIsSkippedWhileValidIngredientsAndMealTotalsStay() {
         val malformedItems = listOf(
             """{"name":"Rice","grams":150,"calories":200,"protein":4,"carbs":44}""",
             """{"name":"","grams":150,"calories":200,"protein":4,"carbs":44,"fat":1}""",
@@ -120,7 +120,7 @@ class IngredientBreakdownParserTest {
                 """
             )
 
-            assertTrue(malformed, analysis.ingredients.isEmpty())
+            assertEquals(malformed, listOf("Chicken"), analysis.ingredients.map { it.name })
             assertEquals(500, analysis.calories)
             assertEquals(30.0, analysis.protein, 0.0)
             assertEquals(60.0, analysis.carbs, 0.0)
@@ -218,17 +218,20 @@ class IngredientBreakdownParserTest {
         fat: Double,
         servingSizeGrams: Double,
         ingredientsJson: String
-    ): FoodAnalysis = FoodAnalysis(
-        name = "Meal",
-        calories = calories,
-        protein = protein,
-        carbs = carbs,
-        fat = fat,
-        servingSizeGrams = servingSizeGrams,
-        ingredients = FoodJsonParser.parseIngredients(
-            """{"ingredients":[$ingredientsJson]}""",
-            mealCalories = calories,
-            mealGrams = servingSizeGrams
+    ): FoodAnalysis {
+        val raw = """{"ingredients":[$ingredientsJson]}"""
+        val rawCount = (kotlinx.serialization.json.Json.parseToJsonElement(raw) as kotlinx.serialization.json.JsonObject)["ingredients"]
+            ?.let { it as? kotlinx.serialization.json.JsonArray }?.size ?: 0
+        val parsed = FoodJsonParser.parseIngredients(raw, mealCalories = calories, mealGrams = servingSizeGrams)
+        val analysis = FoodAnalysis(
+            name = "Meal",
+            calories = calories,
+            protein = protein,
+            carbs = carbs,
+            fat = fat,
+            servingSizeGrams = servingSizeGrams,
+            ingredients = parsed
         )
-    ).withIngredientMacroTotals()
+        return if (parsed.size < rawCount) analysis else analysis.withIngredientMacroTotals()
+    }
 }

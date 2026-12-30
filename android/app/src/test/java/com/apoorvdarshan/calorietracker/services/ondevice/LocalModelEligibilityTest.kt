@@ -254,9 +254,9 @@ class LocalModelEligibilityTest {
                 state.copy(status = LocalModelInstallStatus.Installed)
             }
         )
-        // FudCast restricts vision/text AI pickers exclusively to Gemini + NVIDIA NIM.
-        assertFalse(AIProvider.LOCAL_GEMMA in installed.availableVisionProviders)
-        assertFalse(AIProvider.LOCAL_GEMMA in installed.availableTextProviders)
+        // Installed local Gemma becomes available alongside Gemini + NVIDIA NIM.
+        assertTrue(AIProvider.LOCAL_GEMMA in installed.availableVisionProviders)
+        assertTrue(AIProvider.LOCAL_GEMMA in installed.availableTextProviders)
         assertTrue(SpeechProvider.LOCAL_WHISPER in installed.availableSpeechProviders)
         assertTrue(SpeechProvider.LOCAL_WHISPER in installed.availableSpeechFallbackProviders)
 

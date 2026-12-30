@@ -34,17 +34,20 @@ class AIRequestConfigurationTest {
 
     @Test
     fun everyProviderAcceptsPhotos() {
-        assertEquals(AIProvider.fudCastProviders, AIProvider.visionProviders)
-        assertEquals(listOf(AIProvider.GEMINI, AIProvider.NVIDIA), AIProvider.visionProviders)
+        assertEquals(listOf(AIProvider.GEMINI, AIProvider.NVIDIA), AIProvider.fudCastProviders)
+        assertEquals(listOf(AIProvider.GEMINI, AIProvider.NVIDIA), AIProvider.visionProviders.take(2))
+        assertTrue(AIProvider.visionProviders.containsAll(AIProvider.fudCastProviders))
     }
 
     @Test
     fun textProvidersExposeCurrentTextOnlyModelsOutsideVisionRegistry() {
-        assertEquals(AIProvider.fudCastProviders, AIProvider.textProviders)
-        assertEquals(listOf(AIProvider.GEMINI, AIProvider.NVIDIA), AIProvider.textProviders)
+        assertEquals(listOf(AIProvider.GEMINI, AIProvider.NVIDIA), AIProvider.fudCastProviders)
+        assertEquals(listOf(AIProvider.GEMINI, AIProvider.NVIDIA), AIProvider.textProviders.take(2))
+        assertTrue(AIProvider.textProviders.containsAll(AIProvider.fudCastProviders))
         assertEquals(AIProvider.ApiFormat.OPENAI_COMPATIBLE, AIProvider.NVIDIA.apiFormat)
         assertEquals("https://integrate.api.nvidia.com/v1", AIProvider.NVIDIA.baseUrl)
-        assertEquals("gemini-4-hydrogen", AIProvider.GEMINI.defaultModel)
+        assertEquals("gemini-3.5-flash-lite", AIProvider.GEMINI.defaultModel)
+        assertTrue(AIProvider.GEMINI.models.contains("gemini-4-hydrogen"))
         assertTrue(AIProvider.GEMINI.models.contains("gemini-3.1-flash-lite"))
         assertTrue(AIProvider.GEMINI.models.contains("gemini-3.5-flash-lite"))
         assertEquals(listOf("deepseek-flash"), AIProvider.DEEPSEEK.models)

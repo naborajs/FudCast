@@ -45,8 +45,9 @@ class PlusStringsTest {
                 // Shown as they are, without formatting.
                 assertFalse("$folder $name has a percent sign", '%' in value)
             }
-            // The product names are never translated, and Pro is not on offer.
-            assertTrue("$folder keeps Fud AI", "Fud AI" in translated.getValue("plus_intro_title"))
+            // The product names are never translated (FudCast or Fud AI), and Pro is not on offer.
+            val title = translated.getValue("plus_intro_title")
+            assertTrue("$folder keeps brand name", "FudCast" in title || "Fud AI" in title)
             for (name in listOf("plus_intro_body", "plus_intro_see_plans", "renewal_offer_title", "renewal_offer_body")) {
                 assertTrue("$folder $name keeps Plus", "Plus" in translated.getValue(name))
             }
@@ -62,13 +63,14 @@ class PlusStringsTest {
             // The way out on the paywall, and where the introduction says a hosted scan goes.
             val ownKey = hosted.getValue("hosted_use_own_key")
             assertTrue("$folder $ownKey", ownKey.isNotBlank() && '%' !in ownKey && !pro.containsMatchIn(ownKey))
-            assertTrue("$folder keeps Fud AI", "Fud AI" in hosted.getValue("onboarding_ai_hosted_notice_analysis_body"))
+            val noticeBody = hosted.getValue("onboarding_ai_hosted_notice_analysis_body")
+            assertTrue("$folder keeps brand name", "FudCast" in noticeBody || "Fud AI" in noticeBody)
             val format = hosted.getValue("hosted_free_scans_left_format")
             assertTrue("$folder $format", "%1\$d" in format && '%' !in format.replace("%1\$d", ""))
             // The texts that used to ask for a subscription first.
             for (name in listOf("hosted_error_subscription_required", "onboarding_ai_hosted_subtitle", "onboarding_ai_hosted_inactive")) {
                 val value = hosted.getValue(name)
-                assertTrue("$folder $name keeps a product name", "Plus" in value || "Fud AI" in value)
+                assertTrue("$folder $name keeps a product name", "Plus" in value || "FudCast" in value || "Fud AI" in value)
                 assertFalse("$folder $name still offers Pro: $value", pro.containsMatchIn(value))
             }
         }
@@ -89,7 +91,7 @@ class PlusStringsTest {
         }
         assertEquals("Start Free", strings("values", "strings.xml").getValue("onboarding_ai_hosted_card_title"))
         assertEquals("Recommended", strings("values", "strings.xml").getValue("onboarding_ai_hosted_badge"))
-        assertEquals("Free", strings("values", "strings.xml").getValue("onboarding_ai_byok_badge"))
+        assertEquals("BYOK", strings("values", "strings.xml").getValue("onboarding_ai_byok_badge"))
     }
 
     @Test

@@ -18,6 +18,8 @@ class AppAppearanceTest {
         assertEquals(AppAppearance.NATURE_DARK, AppAppearance.fromKey("natureDark"))
         assertEquals(AppAppearance.SIGNAL, AppAppearance.fromKey("signal"))
         assertEquals(AppAppearance.SIGNAL_DARK, AppAppearance.fromKey("signalDark"))
+        assertEquals(AppAppearance.COBALT, AppAppearance.fromKey("cobalt"))
+        assertEquals(AppAppearance.COBALT_DARK, AppAppearance.fromKey("cobaltDark"))
         assertEquals(AppAppearance.SYSTEM, AppAppearance.fromKey("unknown"))
         assertEquals(AppAppearance.SYSTEM, AppAppearance.fromKey(null))
     }
@@ -83,7 +85,65 @@ class AppAppearanceTest {
     }
 
     @Test
-    fun `explicit themes have distinct backgrounds and readable ink contrast`() {
+    fun `cobalt light and dark tokens match the provided palette`() {
+        val light = paletteFor(AppAppearance.COBALT)
+        assertFalse(light.isDark)
+        assertEquals(Color(0xFFFFFFFF), light.background)
+        assertEquals(Color(0xFFFFFFFF), light.surface)
+        assertEquals(Color(0xFFF3F4F6), light.secondary)
+        assertEquals(Color(0xFF4B5563), light.onSecondary)
+        assertEquals(Color(0xFFF9FAFB), light.mutedSurface)
+        assertEquals(Color(0xFFE5E7EB), light.surfaceHigh)
+        assertEquals(Color(0xFFE0F2FE), light.accent)
+        assertEquals(Color(0xFF1E3A8A), light.onAccent)
+        assertEquals(Color(0xFF333333), light.onBackground)
+        assertEquals(Color(0xFF6B7280), light.mutedForeground)
+        assertEquals(Color(0xFFE5E7EB), light.outline)
+        assertEquals(Color(0xFF3B82F6), light.primaryDefault)
+        assertEquals(Color(0xFFFFFFFF), light.onPrimaryDefault)
+        assertEquals(Color(0xFFEF4444), light.destructive)
+        assertEquals(
+            listOf(
+                Color(0xFF3B82F6),
+                Color(0xFF2563EB),
+                Color(0xFF1D4ED8),
+                Color(0xFF1E40AF),
+                Color(0xFF1E3A8A)
+            ),
+            light.charts
+        )
+
+        val dark = paletteFor(AppAppearance.COBALT_DARK)
+        assertTrue(dark.isDark)
+        assertEquals(Color(0xFF171717), dark.background)
+        assertEquals(Color(0xFF262626), dark.surface)
+        assertEquals(Color(0xFF262626), dark.secondary)
+        assertEquals(Color(0xFFE5E5E5), dark.onSecondary)
+        assertEquals(Color(0xFF1F1F1F), dark.mutedSurface)
+        assertEquals(Color(0xFF404040), dark.surfaceHigh)
+        assertEquals(Color(0xFF171717), dark.surfaceLowest)
+        assertEquals(Color(0xFF1E3A8A), dark.accent)
+        assertEquals(Color(0xFFBFDBFE), dark.onAccent)
+        assertEquals(Color(0xFFE5E5E5), dark.onBackground)
+        assertEquals(Color(0xFFA3A3A3), dark.mutedForeground)
+        assertEquals(Color(0xFF404040), dark.outline)
+        assertEquals(Color(0xFF3B82F6), dark.primaryDefault)
+        assertEquals(Color(0xFFFFFFFF), dark.onPrimaryDefault)
+        assertEquals(Color(0xFFEF4444), dark.destructive)
+        assertEquals(
+            listOf(
+                Color(0xFF60A5FA),
+                Color(0xFF3B82F6),
+                Color(0xFF2563EB),
+                Color(0xFF1D4ED8),
+                Color(0xFF1E40AF)
+            ),
+            dark.charts
+        )
+    }
+
+    @Test
+    fun `explicit themes have distinct palettes and readable ink contrast`() {
         val explicit = listOf(
             AppAppearance.LIGHT,
             AppAppearance.DARK,
@@ -91,14 +151,42 @@ class AppAppearanceTest {
             AppAppearance.NATURE,
             AppAppearance.NATURE_DARK,
             AppAppearance.SIGNAL,
-            AppAppearance.SIGNAL_DARK
+            AppAppearance.SIGNAL_DARK,
+            AppAppearance.COBALT,
+            AppAppearance.COBALT_DARK
         )
-        assertEquals(7, explicit.map { paletteFor(it).background }.toSet().size)
+        assertEquals(
+            9,
+            explicit.map { paletteFor(it).let { p -> p.background to p.primaryDefault } }.toSet().size
+        )
         explicit.forEach { mode ->
             val p = paletteFor(mode)
             assertTrue(p.onBackground != p.background)
             assertTrue(p.primaryDefault != p.onPrimaryDefault)
             assertEquals(mode.isDark(false), p.isDark)
         }
+    }
+
+    @Test
+    fun `app colors exposes onPrimary and chart overrides for custom themes`() {
+        val cobaltDark = paletteFor(AppAppearance.COBALT_DARK)
+        AppColors.setThemeColor(
+            themeColor = AppThemeColor.SANA_INK,
+            darkTheme = cobaltDark.isDark,
+            primaryOverride = cobaltDark.primaryDefault,
+            primaryEndOverride = cobaltDark.primaryGradientEnd,
+            onPrimaryOverride = cobaltDark.onPrimaryDefault,
+            chartColorsOverride = cobaltDark.charts
+        )
+        try {
+            assertEquals(Color(0xFF3B82F6), AppColors.Calorie)
+            assertEquals(Color(0xFFFFFFFF), AppColors.OnPrimaryOverride)
+            assertTrue(AppColors.HasPrimaryOverride)
+            assertEquals(cobaltDark.charts, AppColors.ChartColors)
+        } finally {
+            AppColors.setThemeColor(AppThemeColor.SANA_INK, darkTheme = false)
+        }
+        assertFalse(AppColors.HasPrimaryOverride)
+        assertEquals(null, AppColors.OnPrimaryOverride)
     }
 }

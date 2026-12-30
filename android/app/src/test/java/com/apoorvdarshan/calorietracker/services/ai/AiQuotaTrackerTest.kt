@@ -144,9 +144,9 @@ class AiQuotaTrackerTest {
 
         assertEquals(
             listOf(
-                ModelChoice(AIProvider.GEMINI, "gemini-4-hydrogen"),
-                ModelChoice(AIProvider.GEMINI, "gemini-helium"),
                 ModelChoice(AIProvider.GEMINI, "gemini-3.5-flash-lite"),
+                ModelChoice(AIProvider.GEMINI, "gemini-helium"),
+                ModelChoice(AIProvider.GEMINI, "gemini-4-hydrogen"),
                 ModelChoice(AIProvider.GEMINI, "gemini-3.1-flash-lite"),
                 ModelChoice(AIProvider.NVIDIA, "nvidia/nemotron-3.5-super-vl-120b-a12b"),
                 ModelChoice(AIProvider.NVIDIA, "meta/llama-4-scout-17b-16e-instruct")
@@ -154,11 +154,11 @@ class AiQuotaTrackerTest {
             tracker.orderedImageCandidates(geminiKeyPresent = true, nvidiaKeyPresent = true)
         )
         assertEquals(
-            ModelChoice(AIProvider.GEMINI, "gemini-4-hydrogen"),
+            ModelChoice(AIProvider.GEMINI, "gemini-3.5-flash-lite"),
             tracker.selectBestImageModel(geminiKeyPresent = true, nvidiaKeyPresent = true)
         )
 
-        tracker.markRateLimited("gemini-4-hydrogen", dailyExhausted = true)
+        tracker.markRateLimited("gemini-3.5-flash-lite", dailyExhausted = true)
         assertEquals(
             ModelChoice(AIProvider.GEMINI, "gemini-helium"),
             tracker.selectBestImageModel(geminiKeyPresent = true, nvidiaKeyPresent = true)
@@ -166,11 +166,11 @@ class AiQuotaTrackerTest {
 
         tracker.markRateLimited("gemini-helium", dailyExhausted = true)
         assertEquals(
-            ModelChoice(AIProvider.GEMINI, "gemini-3.5-flash-lite"),
+            ModelChoice(AIProvider.GEMINI, "gemini-4-hydrogen"),
             tracker.selectBestImageModel(geminiKeyPresent = true, nvidiaKeyPresent = true)
         )
 
-        tracker.markRateLimited("gemini-3.5-flash-lite", dailyExhausted = true)
+        tracker.markRateLimited("gemini-4-hydrogen", dailyExhausted = true)
         assertEquals(
             ModelChoice(AIProvider.GEMINI, "gemini-3.1-flash-lite"),
             tracker.selectBestImageModel(geminiKeyPresent = true, nvidiaKeyPresent = true)
@@ -200,17 +200,17 @@ class AiQuotaTrackerTest {
         val clock = FakeClock()
         val tracker = AiQuotaTracker(clockMs = { clock.nowMs }, zoneId = ZoneOffset.UTC)
 
-        tracker.markRateLimited("gemini-4-hydrogen", dailyExhausted = false)
-        assertFalse(tracker.canUse("gemini-4-hydrogen"))
+        tracker.markRateLimited("gemini-3.5-flash-lite", dailyExhausted = false)
+        assertFalse(tracker.canUse("gemini-3.5-flash-lite"))
         assertEquals(
             ModelChoice(AIProvider.GEMINI, "gemini-helium"),
             tracker.selectBestImageModel(geminiKeyPresent = true, nvidiaKeyPresent = true)
         )
 
         clock.advanceMs(AiQuotaTracker.MINUTE_WINDOW_MS)
-        assertTrue(tracker.canUse("gemini-4-hydrogen"))
+        assertTrue(tracker.canUse("gemini-3.5-flash-lite"))
         assertEquals(
-            ModelChoice(AIProvider.GEMINI, "gemini-4-hydrogen"),
+            ModelChoice(AIProvider.GEMINI, "gemini-3.5-flash-lite"),
             tracker.selectBestImageModel(geminiKeyPresent = true, nvidiaKeyPresent = true)
         )
     }
