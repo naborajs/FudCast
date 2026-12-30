@@ -50,7 +50,9 @@ class AllMetricsAppWidget : FudGlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // Never let a data-read failure leave the widget stuck on the loading layout.
         val snapshot = runCatching {
-            PreferencesStore(context).widgetSnapshot.first()?.takeUnless { it.isStale }
+            PreferencesStore(context).widgetSnapshot.first()?.let {
+                if (it.isStale) it.emptyForToday() else it
+            }
         }.getOrNull() ?: WidgetSnapshot.empty()
 
         provideContent {

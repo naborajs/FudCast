@@ -110,7 +110,12 @@ data class WidgetSnapshot(
     fun emptyForToday(): WidgetSnapshot = copy(
         date = Instant.now(),
         dayStart = todayStart(),
-        waterCurrentMl = 0
+        calories = 0,
+        protein = 0.0,
+        carbs = 0.0,
+        fat = 0.0,
+        waterCurrentMl = 0,
+        homeNutrients = homeNutrients?.map { it.copy(value = 0.0) }
     )
 
     companion object {

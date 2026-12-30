@@ -8,6 +8,7 @@ import com.apoorvdarshan.calorietracker.data.ProfileRepository
 import com.apoorvdarshan.calorietracker.models.EnergyUnit
 import com.apoorvdarshan.calorietracker.models.FoodEntry
 import com.apoorvdarshan.calorietracker.models.HomeTopNutrient
+import com.apoorvdarshan.calorietracker.models.OptionalNutrientGoals
 import com.apoorvdarshan.calorietracker.models.UserProfile
 import com.apoorvdarshan.calorietracker.models.WidgetNutrient
 import com.apoorvdarshan.calorietracker.models.WidgetSnapshot
@@ -45,10 +46,14 @@ class WidgetSnapshotWriter(
             prefs.homeTopNutrients,
             prefs.appThemeColor,
             prefs.optionalNutrientGoals
-        ) { entries, profile, _, _, _ ->
-            // Selection / theme / goals are re-read inside publish; they're combined
-            // here only so their changes re-trigger a snapshot write.
-            CoreWidgetState(entries, profile)
+        ) { entries, profile, homeTopNutrients, appThemeColor, optionalNutrientGoals ->
+            CoreWidgetState(
+                entries = entries,
+                profile = profile,
+                homeTopNutrients = homeTopNutrients,
+                appThemeColor = appThemeColor,
+                optionalNutrientGoals = optionalNutrientGoals
+            )
         },
         combine(
             prefs.waterTrackingEnabled,
@@ -61,15 +66,20 @@ class WidgetSnapshotWriter(
         prefs.energyUnit
     ) { core, water, energyUnit -> WidgetInputs(core, water, energyUnit) }
         .distinctUntilChanged()
-        .onEach { inputs -> publish(inputs.core.entries, inputs.core.profile, inputs.water, inputs.energyUnit) }
+        .onEach { inputs -> publish(inputs.core, inputs.water, inputs.energyUnit) }
         .map { Unit }
 
     /** For the periodic widget refresh: a new day's planned food has to show without opening the app (#840). */
     suspend fun publishIfFromAnotherDay() {
         if (prefs.widgetSnapshot.first()?.isStale != true) return
         publish(
-            foodRepository.loggedEntries.first(),
-            profileRepository.current(),
+            CoreWidgetState(
+                entries = foodRepository.loggedEntries.first(),
+                profile = profileRepository.current(),
+                homeTopNutrients = prefs.homeTopNutrients.first(),
+                appThemeColor = prefs.appThemeColor.first(),
+                optionalNutrientGoals = prefs.optionalNutrientGoals.first()
+            ),
             WaterWidgetState(
                 prefs.waterTrackingEnabled.first(), prefs.waterDailyGoalMl.first(),
                 prefs.waterUnit.first(), prefs.waterEntries.first()
@@ -79,20 +89,20 @@ class WidgetSnapshotWriter(
     }
 
     private suspend fun publish(
-        entries: List<FoodEntry>,
-        profile: UserProfile?,
+        core: CoreWidgetState,
         water: WaterWidgetState,
         energyUnit: EnergyUnit
     ) {
-        val todaysEntries = entries.filter {
+        val todaysEntries = core.entries.filter {
             it.timestamp.atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now()
         }
+        val profile = core.profile
         if (profile == null) {
             prefs.clearWidgetSnapshot()
         } else {
-            val selection = HomeTopNutrient.fromStorage(prefs.homeTopNutrients.first())
-            val optionalGoals = prefs.optionalNutrientGoals.first()
-            val theme = AppThemeColor.fromKey(prefs.appThemeColor.first())
+            val selection = HomeTopNutrient.fromStorage(core.homeTopNutrients)
+            val optionalGoals = core.optionalNutrientGoals
+            val theme = AppThemeColor.fromKey(core.appThemeColor)
             val waterTodayMl = water.entries
                 .filter { it.date.atZone(ZoneId.systemDefault()).toLocalDate() == LocalDate.now() }
                 .sumOf { it.milliliters }
@@ -134,7 +144,10 @@ class WidgetSnapshotWriter(
 
 private data class CoreWidgetState(
     val entries: List<FoodEntry>,
-    val profile: UserProfile?
+    val profile: UserProfile?,
+    val homeTopNutrients: String,
+    val appThemeColor: String,
+    val optionalNutrientGoals: OptionalNutrientGoals
 )
 
 private data class WaterWidgetState(
