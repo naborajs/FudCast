@@ -22,9 +22,9 @@ object RetryPolicy {
 
     /**
      * Interactive food logging keeps the user staring at the analyzing overlay, so it only gets
-     * one quick retry before surfacing the overload/rate-limit error and letting them decide.
+     * one quick retry before surfacing the overload/rate-limit error or failing over.
      */
-    val interactiveDelays = longArrayOf(1_500)
+    val interactiveDelays = longArrayOf(600)
 
     suspend fun execute(delays: LongArray = defaultDelays, callFactory: () -> Call): String {
         var lastKind = AiErrorKind.GENERIC
@@ -44,7 +44,8 @@ object RetryPolicy {
             val raw = parseErrorMessage(bodyStr)?.takeIf { it.isNotEmpty() } ?: "HTTP $code"
             lastKind = AiErrorKind.fromResponse(code, raw + "\n" + bodyStr)
 
-            val retryable = code == 503 || code == 529 || code == 429
+            val nonRetryableQuota = lastKind == AiErrorKind.QUOTA || lastKind == AiErrorKind.CREDITS
+            val retryable = (code == 503 || code == 529 || code == 429) && !nonRetryableQuota
             if (retryable && attempt < delays.size) {
                 delay(delays[attempt])
                 continue

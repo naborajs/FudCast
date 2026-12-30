@@ -33,42 +33,47 @@ object AnthropicClient {
         apiKey: String,
         prompt: String,
         imageBytesList: List<ByteArray>,
-        maxTokens: Int
+        maxTokens: Int,
+        retryDelays: LongArray = RetryPolicy.defaultDelays
     ): String {
         val url = "$baseUrl/messages"
+        val encodedImages = withContext(Dispatchers.IO) {
+            imageBytesList.map { Base64.getEncoder().encodeToString(it) }
+        }
 
         suspend fun request(requestPrompt: String): AnthropicTextResponse {
             val bodyStr = withContext(Dispatchers.IO) {
-                RetryPolicy.execute {
-                    val content = JSONArray().apply {
-                        imageBytesList.forEach {
-                            put(
-                                JSONObject()
-                                    .put("type", "image")
-                                    .put(
-                                        "source",
-                                        JSONObject()
-                                            .put("type", "base64")
-                                            .put("media_type", "image/jpeg")
-                                            .put("data", Base64.getEncoder().encodeToString(it))
-                                    )
-                            )
-                        }
-                        put(JSONObject().put("type", "text").put("text", requestPrompt))
+                val content = JSONArray().apply {
+                    encodedImages.forEach { encoded ->
+                        put(
+                            JSONObject()
+                                .put("type", "image")
+                                .put(
+                                    "source",
+                                    JSONObject()
+                                        .put("type", "base64")
+                                        .put("media_type", "image/jpeg")
+                                        .put("data", encoded)
+                                )
+                        )
                     }
+                    put(JSONObject().put("type", "text").put("text", requestPrompt))
+                }
 
-                    val body = JSONObject()
-                        .put("model", model)
-                        .put("max_tokens", maxTokens)
-                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+                val body = JSONObject()
+                    .put("model", model)
+                    .put("max_tokens", maxTokens)
+                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+                val requestPayload = body.toString().toRequestBody(jsonMedia)
 
+                RetryPolicy.execute(retryDelays) {
                     client.newCall(
                         Request.Builder()
                             .url(url)
                             .addHeader("Content-Type", "application/json")
                             .addHeader("x-api-key", apiKey)
                             .addHeader("anthropic-version", API_VERSION)
-                            .post(body.toString().toRequestBody(jsonMedia))
+                            .post(requestPayload)
                             .build()
                     )
                 }

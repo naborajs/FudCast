@@ -43,52 +43,56 @@ object OpenAICompatibleClient {
         provider: AIProvider,
         maxTokens: Int,
         reasoningEffort: OpenRouterReasoningEffort = OpenRouterReasoningEffort.AUTO,
-        structuredOutput: Boolean = true
+        structuredOutput: Boolean = true,
+        retryDelays: LongArray = RetryPolicy.defaultDelays
     ): String {
         if (imageBytesList.isNotEmpty() && AIProvider.isKnownTextOnlyModel(provider, model)) {
             throw AiError.Failure(AiErrorKind.MODEL_TEXT_ONLY)
         }
         val url = "$baseUrl/chat/completions"
+        val encodedImageUrls = withContext(Dispatchers.IO) {
+            imageBytesList.map {
+                "data:image/jpeg;base64,${Base64.getEncoder().encodeToString(it)}"
+            }
+        }
 
         suspend fun request(requestPrompt: String, compactRetry: Boolean): OpenAITextResponse {
             val bodyStr = withContext(Dispatchers.IO) {
-                RetryPolicy.execute {
-                    val content = JSONArray().apply {
-                        imageBytesList.forEach {
-                            put(
-                                JSONObject()
-                                    .put("type", "image_url")
-                                    .put(
-                                        "image_url",
-                                        JSONObject().put(
-                                            "url",
-                                            "data:image/jpeg;base64,${Base64.getEncoder().encodeToString(it)}"
-                                        )
-                                    )
-                            )
-                        }
-                        put(JSONObject().put("type", "text").put("text", requestPrompt))
-                    }
-
-                    val body = JSONObject()
-                        .put("model", model)
-                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
-                        .put(tokenLimitParameter(provider, model), maxTokens)
-                    applyProviderOptions(body, provider, model)
-                    if (provider == AIProvider.OPENROUTER) {
-                        body.put(
-                            "reasoning",
-                            JSONObject(reasoningEffort.requestOptions(compactRetry, exclude = true, structuredModel = model.takeIf { structuredOutput }).orEmpty())
+                val content = JSONArray().apply {
+                    encodedImageUrls.forEach { dataUrl ->
+                        put(
+                            JSONObject()
+                                .put("type", "image_url")
+                                .put("image_url", JSONObject().put("url", dataUrl))
                         )
                     }
+                    put(JSONObject().put("type", "text").put("text", requestPrompt))
+                }
 
+                val body = JSONObject()
+                    .put("model", model)
+                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+                    .put(tokenLimitParameter(provider, model), maxTokens)
+                if (structuredOutput && supportsJsonObjectResponseFormat(provider)) {
+                    body.put("response_format", JSONObject().put("type", "json_object"))
+                }
+                applyProviderOptions(body, provider, model)
+                if (provider == AIProvider.OPENROUTER) {
+                    body.put(
+                        "reasoning",
+                        JSONObject(reasoningEffort.requestOptions(compactRetry, exclude = true, structuredModel = model.takeIf { structuredOutput }).orEmpty())
+                    )
+                }
+                val requestPayload = encodedBody(body, provider).toRequestBody(jsonMedia)
+
+                RetryPolicy.execute(retryDelays) {
                     val builder = Request.Builder()
                         .url(url)
                         .addHeader("Content-Type", "application/json")
-                        .post(encodedBody(body, provider).toRequestBody(jsonMedia))
+                        .post(requestPayload)
                     if (!apiKey.isNullOrEmpty()) builder.addHeader("Authorization", "Bearer $apiKey")
                     if (provider == AIProvider.OPENROUTER) {
-                        builder.addHeader("HTTP-Referer", "https://github.com/apoorvdarshan/fud-ai")
+                        builder.addHeader("HTTP-Referer", "https://github.com/naborajs/FudCast")
                         builder.addHeader("X-Title", "Fud AI")
                     }
 
@@ -143,7 +147,7 @@ object OpenAICompatibleClient {
             .post(encodedBody(body, provider).toRequestBody(jsonMedia))
         if (!apiKey.isNullOrEmpty()) builder.addHeader("Authorization", "Bearer $apiKey")
         if (provider == AIProvider.OPENROUTER) {
-            builder.addHeader("HTTP-Referer", "https://github.com/apoorvdarshan/fud-ai")
+            builder.addHeader("HTTP-Referer", "https://github.com/naborajs/FudCast")
             builder.addHeader("X-Title", "Fud AI")
         }
 
@@ -161,9 +165,22 @@ object OpenAICompatibleClient {
     fun providerOptions(provider: AIProvider, model: String = ""): Map<String, Any> = when (provider) {
         AIProvider.QWEN -> mapOf("enable_thinking" to false)
         AIProvider.DEEPSEEK -> mapOf("thinking" to JSONObject().put("type", "disabled"))
+        AIProvider.NVIDIA -> if (normalizedOpenAIModel(model).startsWith("nemotron")) {
+            mapOf("chat_template_kwargs" to JSONObject().put("enable_thinking", false))
+        } else {
+            emptyMap()
+        }
         else -> (provider.catalog.reasoningEffort[model] ?: "low".takeIf { provider.needsResponsesForTools(model) })
             ?.let { mapOf("reasoning_effort" to it) }
             .orEmpty()
+    }
+
+    private fun supportsJsonObjectResponseFormat(provider: AIProvider): Boolean = when (provider) {
+        AIProvider.OPENAI,
+        AIProvider.GROQ,
+        AIProvider.MISTRAL,
+        AIProvider.DEEPSEEK -> true
+        else -> false
     }
 
     fun applyProviderOptions(body: JSONObject, provider: AIProvider, model: String = ""): JSONObject {

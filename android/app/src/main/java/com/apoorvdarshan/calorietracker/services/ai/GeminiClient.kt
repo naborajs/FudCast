@@ -119,17 +119,22 @@ object GeminiClient {
         retryDelays: LongArray = RetryPolicy.defaultDelays
     ): String {
         val url = "$baseUrl/models/$model:generateContent"
+        val encodedImages = withContext(Dispatchers.IO) {
+            imageBytesList.map { Base64.getEncoder().encodeToString(it) }
+        }
 
         suspend fun request(requestPrompt: String): GeminiTextResponse {
             val bodyStr = withContext(Dispatchers.IO) {
+                val requestPayload = requestBodyWithEncodedImages(requestPrompt, encodedImages, generationConfig)
+                    .toString()
+                    .toRequestBody(jsonMedia)
                 RetryPolicy.execute(retryDelays) {
-                    val body = requestBody(requestPrompt, imageBytesList, generationConfig)
                     client.newCall(
                         Request.Builder()
                             .url(url)
                             .addHeader("Content-Type", "application/json")
                             .addHeader("X-goog-api-key", apiKey)
-                            .post(body.toString().toRequestBody(jsonMedia))
+                            .post(requestPayload)
                             .build()
                     )
                 }
@@ -157,15 +162,25 @@ object GeminiClient {
         prompt: String,
         imageBytesList: List<ByteArray>,
         generationConfig: GenerationConfig?
+    ): JsonObject = requestBodyWithEncodedImages(
+        prompt,
+        imageBytesList.map { Base64.getEncoder().encodeToString(it) },
+        generationConfig
+    )
+
+    private fun requestBodyWithEncodedImages(
+        prompt: String,
+        encodedImages: List<String>,
+        generationConfig: GenerationConfig?
     ): JsonObject = buildJsonObject {
         putJsonArray("contents") {
             addJsonObject {
                 putJsonArray("parts") {
-                    imageBytesList.forEach { bytes ->
+                    encodedImages.forEach { encoded ->
                         addJsonObject {
                             putJsonObject("inlineData") {
                                 put("mimeType", "image/jpeg")
-                                put("data", Base64.getEncoder().encodeToString(bytes))
+                                put("data", encoded)
                             }
                         }
                     }
