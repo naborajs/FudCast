@@ -35,6 +35,7 @@ import kotlinx.serialization.json.JsonObject
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 enum class VoicePhase { IDLE, PREPARING, CONNECTING, LIVE }
@@ -139,7 +140,8 @@ class VoiceAssistantController(private val container: AppContainer) : VoiceUiBri
 
     private class SessionEvent(val number: Int, val event: LiveEvent)
 
-    private val events = Channel<SessionEvent>(Channel.UNLIMITED)
+    private val events = Channel<SessionEvent>(capacity = EVENT_CHANNEL_CAPACITY)
+    private val queuedAudioEvents = AtomicInteger(0)
 
     // The current session.
     private var sessionNumber = 0
@@ -190,9 +192,24 @@ class VoiceAssistantController(private val container: AppContainer) : VoiceUiBri
     init {
         scope.launch {
             for (item in events) {
+                if (item.event is LiveEvent.Audio) queuedAudioEvents.decrementAndGet()
                 if (item.number == sessionNumber) handle(item.event)
             }
         }
+    }
+
+    private fun enqueueEvent(number: Int, event: LiveEvent) {
+        if (event is LiveEvent.Audio) {
+            if (queuedAudioEvents.incrementAndGet() > MAX_QUEUED_AUDIO_EVENTS) {
+                queuedAudioEvents.decrementAndGet()
+                return
+            }
+            if (!events.trySend(SessionEvent(number, event)).isSuccess) {
+                queuedAudioEvents.decrementAndGet()
+            }
+            return
+        }
+        events.trySend(SessionEvent(number, event))
     }
 
     val isActive: Boolean get() = _ui.value.phase != VoicePhase.IDLE
@@ -308,7 +325,7 @@ class VoiceAssistantController(private val container: AppContainer) : VoiceUiBri
         val executor = VoiceToolExecutor(ports, catalog, context).also {
             it.onEndConversation = { endAfterSpeech(number) }
         }
-        val session = LiveSession(config) { event -> events.trySend(SessionEvent(number, event)) }
+        val session = LiveSession(config) { event -> enqueueEvent(number, event) }
         val audio = LiveAudioEngine(container.appContext)
         audio.onMicrophoneAudio = { pcm ->
             session.sendAudio(pcm)
@@ -403,8 +420,14 @@ class VoiceAssistantController(private val container: AppContainer) : VoiceUiBri
         sessionScope = null
         session?.close()
         session = null
-        audio?.stop()
+        val activeAudio = audio
         audio = null
+        if (activeAudio != null) {
+            activeAudio.onMicrophoneAudio = null
+            activeAudio.onPlaybackFinished = null
+            activeAudio.onInterrupted = null
+            scope.launch(Dispatchers.IO) { activeAudio.stop() }
+        }
         executor?.reset()
         executor = null
         ports.clearSessionImages()
@@ -1044,6 +1067,8 @@ class VoiceAssistantController(private val container: AppContainer) : VoiceUiBri
         private const val ERROR_DISPLAY_MS = 8_000L
         private const val SPEECH_LEVEL = 0.35f
         private const val CAPTION_CHARS = 240
+        private const val EVENT_CHANNEL_CAPACITY = 512
+        private const val MAX_QUEUED_AUDIO_EVENTS = 256
 
         /** Tools a cancellation may stop while they wait for the user. */
         private val WAITING_TOOLS = setOf("pick_photos", "scan_barcode", "open_camera")

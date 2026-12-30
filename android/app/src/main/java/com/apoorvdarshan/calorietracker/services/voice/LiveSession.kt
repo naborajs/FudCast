@@ -35,6 +35,9 @@ class LiveSession(
     private var queuedAudioBytes = 0
     private var resumptionHandle: String? = null
     private var setupDeadline: ScheduledFuture<*>? = null
+    private var reconnectTask: ScheduledFuture<*>? = null
+    private var reconnectAttempts = 0
+    private var lastReadyAtMs = 0L
 
     private class Queued(val message: String, val audioBytes: Int)
 
@@ -73,6 +76,8 @@ class LiveSession(
             connection += 1
             setupDeadline?.cancel(false)
             setupDeadline = null
+            reconnectTask?.cancel(false)
+            reconnectTask = null
             queued.clear()
             queuedAudioBytes = 0
             socket.also { socket = null }
@@ -94,10 +99,11 @@ class LiveSession(
         }
         val webSocket = client.newWebSocket(wire.request(config), Listener(id))
         val setup = wire.setupMessages(config, handle)
+        var stale = false
         val becomeReady = synchronized(lock) {
             if (id != connection || closed) {
-                webSocket.cancel()
-                return
+                stale = true
+                return@synchronized false
             }
             socket = webSocket
             // OkHttp holds frames sent before the upgrade and writes them, in order, once
@@ -105,13 +111,18 @@ class LiveSession(
             setup.forEach { webSocket.send(it) }
             setupDeadline?.cancel(false)
             setupDeadline = deadlines.schedule({
-                synchronized(lock) {
-                    if (id == connection && !closed && !ready) {
-                        ended(id, LiveFailure.Network("setup_timeout"))
-                    }
+                val timedOut = synchronized(lock) {
+                    id == connection && !closed && !ready
+                }
+                if (timedOut) {
+                    ended(id, LiveFailure.Network("setup_timeout"))
                 }
             }, setupTimeoutMillis, TimeUnit.MILLISECONDS)
             !wire.waitsForSetupAcknowledgement
+        }
+        if (stale) {
+            webSocket.cancel()
+            return
         }
         if (becomeReady) markReady(id)
     }
@@ -162,6 +173,7 @@ class LiveSession(
             val current = socket
             if (id != connection || closed || current == null || ready) return
             ready = true
+            lastReadyAtMs = System.currentTimeMillis()
             setupDeadline?.cancel(false)
             setupDeadline = null
             while (queued.isNotEmpty()) current.send(queued.removeFirst().message)
@@ -199,18 +211,52 @@ class LiveSession(
 
     /** Gemini asks clients to move before it closes a connection; the handle carries the conversation over. */
     private fun reconnect(id: Int) {
+        var exceeded = false
+        var delayMs = 0L
+        var targetConnection = 0
         val old = synchronized(lock) {
             if (id != connection || closed) return
+            val now = System.currentTimeMillis()
+            if (lastReadyAtMs > 0L && now - lastReadyAtMs >= STABLE_SESSION_RESET_MS) {
+                reconnectAttempts = 0
+            }
+            if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+                exceeded = true
+                return@synchronized null
+            }
+            reconnectAttempts += 1
+            delayMs = if (reconnectAttempts == 1) 0L else minOf(reconnectAttempts - 1, 3) * RECONNECT_BACKOFF_STEP_MS
             // Retire the old connection first, so its closing can't end the session.
             connection += 1
+            targetConnection = connection
             setupDeadline?.cancel(false)
             setupDeadline = null
+            reconnectTask?.cancel(false)
+            reconnectTask = null
             ready = false
             socket.also { socket = null }
         }
+        if (exceeded) {
+            ended(id, LiveFailure.Network("reconnect_limit"))
+            return
+        }
         VoiceLog.info(TAG, "Moving the live session to a new connection")
         old?.close(NORMAL_CLOSURE, null)
-        open()
+        if (delayMs <= 0L) {
+            open()
+        } else {
+            val task = deadlines.schedule({
+                val stillActive = synchronized(lock) { targetConnection == connection && !closed }
+                if (stillActive) open()
+            }, delayMs, TimeUnit.MILLISECONDS)
+            synchronized(lock) {
+                if (targetConnection == connection && !closed) {
+                    reconnectTask = task
+                } else {
+                    task.cancel(false)
+                }
+            }
+        }
     }
 
     private fun ended(id: Int, failure: LiveFailure) {
@@ -219,6 +265,8 @@ class LiveSession(
             closed = true
             setupDeadline?.cancel(false)
             setupDeadline = null
+            reconnectTask?.cancel(false)
+            reconnectTask = null
             queued.clear()
             queuedAudioBytes = 0
             socket.also { socket = null }
@@ -231,6 +279,9 @@ class LiveSession(
     companion object {
         private const val TAG = "LiveSession"
         const val NORMAL_CLOSURE = 1000
+        private const val MAX_RECONNECT_ATTEMPTS = 3
+        private const val RECONNECT_BACKOFF_STEP_MS = 1_000L
+        private const val STABLE_SESSION_RESET_MS = 30_000L
 
         /** Audio waiting for a connection beyond this is dropped, oldest first (six seconds at 24 kHz). */
         const val MAX_QUEUED_AUDIO_BYTES = 24_000 * 2 * 6

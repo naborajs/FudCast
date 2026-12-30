@@ -381,8 +381,8 @@ open class OpenAIRealtimeWire : LiveWire {
     override val waitsForSetupAcknowledgement = true
     override val toolOutputsNeedResponseCreate = true
 
-    private val functionNames = HashMap<String, String>()
-    private val seenCalls = HashSet<String>()
+    private val functionNames = LinkedHashMap<String, String>()
+    private val seenCalls = LinkedHashSet<String>()
     private val pendingCalls = mutableListOf<LiveToolCall>()
 
     override fun request(config: LiveSessionConfig): Request = Request.Builder()
@@ -585,11 +585,22 @@ open class OpenAIRealtimeWire : LiveWire {
         if (LiveJson.string(item, "type") != "function_call") return
         val itemId = LiveJson.string(item, "id") ?: return
         val name = LiveJson.string(item, "name")?.takeIf { it.isNotEmpty() } ?: return
+        functionNames.remove(itemId)
         functionNames[itemId] = name
+        while (functionNames.size > MAX_TRACKED_CALLS) {
+            val iterator = functionNames.entries.iterator()
+            iterator.next()
+            iterator.remove()
+        }
     }
 
     private fun collect(callId: String, name: String, arguments: String?, responseId: String?) {
         if (!seenCalls.add(callId)) return
+        while (seenCalls.size > MAX_TRACKED_CALLS) {
+            val iterator = seenCalls.iterator()
+            iterator.next()
+            iterator.remove()
+        }
         val args = arguments?.let { LiveJson.objectOrNull(it) } ?: JsonObject(emptyMap())
         pendingCalls += LiveToolCall(callId, name, args, responseId)
     }
@@ -604,6 +615,7 @@ open class OpenAIRealtimeWire : LiveWire {
     companion object {
         /** Transcribes what the user says so it can be shown and saved to Coach. */
         const val TRANSCRIPTION_MODEL = "gpt-transcribe"
+        private const val MAX_TRACKED_CALLS = 256
     }
 }
 

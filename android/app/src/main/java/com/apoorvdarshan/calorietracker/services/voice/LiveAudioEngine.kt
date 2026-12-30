@@ -93,14 +93,16 @@ class LiveAudioEngine(context: Context) : LiveAudioIO {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var record: AudioRecord? = null
-    private var track: AudioTrack? = null
-    private var echoCanceler: AcousticEchoCanceler? = null
-    private var noiseSuppressor: NoiseSuppressor? = null
-    private var recordThread: Thread? = null
-    private var playThread: Thread? = null
+    @Volatile private var record: AudioRecord? = null
+    @Volatile private var track: AudioTrack? = null
+    @Volatile private var echoCanceler: AcousticEchoCanceler? = null
+    @Volatile private var noiseSuppressor: NoiseSuppressor? = null
+    @Volatile private var recordThread: Thread? = null
+    @Volatile private var playThread: Thread? = null
     private val running = AtomicBoolean(false)
     private val playbackLock = Any()
+    private var recordReleased = AtomicBoolean(true)
+    private var trackReleased = AtomicBoolean(true)
 
     private class Chunk(val bytes: ByteArray, val generation: Int)
 
@@ -139,23 +141,38 @@ class LiveAudioEngine(context: Context) : LiveAudioIO {
 
     @SuppressLint("MissingPermission")
     override fun start(inputSampleRate: Int, outputSampleRate: Int) {
-        requestFocus(AudioAttributes.USAGE_VOICE_COMMUNICATION)
-        routeForConversation()
-        val player = openOutput(outputSampleRate, AudioAttributes.USAGE_VOICE_COMMUNICATION)
-        val recorder = startRecording(inputSampleRate)
-        running.set(true)
-        val chunkBytes = inputSampleRate * 2 * MIC_CHUNK_MS / 1_000
-        recordThread = Thread({ readLoop(recorder, chunkBytes) }, "fudai-live-mic").also { it.start() }
-        playThread = Thread({ playLoop(player) }, "fudai-live-speaker").also { it.start() }
-        VoiceLog.info(TAG, "Audio started (echo canceler: ${echoCanceler != null})")
+        try {
+            requestFocus(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            routeForConversation()
+            val player = openOutput(outputSampleRate, AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            val recorder = startRecording(inputSampleRate)
+            val recordRel = AtomicBoolean(false).also { recordReleased = it }
+            val trackRel = AtomicBoolean(false).also { trackReleased = it }
+            val localEc = echoCanceler
+            val localNs = noiseSuppressor
+            running.set(true)
+            val chunkBytes = inputSampleRate * 2 * MIC_CHUNK_MS / 1_000
+            recordThread = Thread({ readLoop(recorder, localEc, localNs, chunkBytes, recordRel) }, "fudai-live-mic").also { it.start() }
+            playThread = Thread({ playLoop(player, trackRel) }, "fudai-live-speaker").also { it.start() }
+            VoiceLog.info(TAG, "Audio started (echo canceler: ${localEc != null})")
+        } catch (error: Throwable) {
+            stop()
+            throw error
+        }
     }
 
     /** Settings previews use media output; no recording, permission request or call routing. */
     override fun startPlayback(outputSampleRate: Int) {
-        requestFocus(AudioAttributes.USAGE_MEDIA)
-        val player = openOutput(outputSampleRate, AudioAttributes.USAGE_MEDIA)
-        running.set(true)
-        playThread = Thread({ playLoop(player) }, "fudai-voice-preview").also { it.start() }
+        try {
+            requestFocus(AudioAttributes.USAGE_MEDIA)
+            val player = openOutput(outputSampleRate, AudioAttributes.USAGE_MEDIA)
+            val trackRel = AtomicBoolean(false).also { trackReleased = it }
+            running.set(true)
+            playThread = Thread({ playLoop(player, trackRel) }, "fudai-voice-preview").also { it.start() }
+        } catch (error: Throwable) {
+            stop()
+            throw error
+        }
     }
 
     private fun openOutput(outputSampleRate: Int, usage: Int): AudioTrack {
@@ -253,27 +270,43 @@ class LiveAudioEngine(context: Context) : LiveAudioIO {
         running.set(false)
         generation.incrementAndGet()
         queue.clear()
-        runCatching { record?.stop() }
-        // Unblock a speaker write before waiting for its thread to exit.
-        runCatching { track?.pause() }
-        runCatching { track?.flush() }
-        recordThread?.join(500)
-        playThread?.join(500)
-        recordThread = null
-        playThread = null
-        runCatching { echoCanceler?.release() }
-        runCatching { noiseSuppressor?.release() }
+        val activeRecord = record
+        val activeTrack = track
+        val activeEc = echoCanceler
+        val activeNs = noiseSuppressor
+        val activeRecordThread = recordThread
+        val activePlayThread = playThread
+        val recordRel = recordReleased
+        val trackRel = trackReleased
+        record = null
+        track = null
         echoCanceler = null
         noiseSuppressor = null
-        runCatching { record?.release() }
-        record = null
-        runCatching {
-            track?.pause()
-            track?.flush()
-            track?.stop()
+        recordThread = null
+        playThread = null
+        runCatching { activeRecord?.stop() }
+        // Unblock a speaker write before waiting for its thread to exit.
+        runCatching { activeTrack?.pause() }
+        runCatching { activeTrack?.flush() }
+        activeRecordThread?.join(500)
+        activePlayThread?.join(500)
+        if (activeRecordThread?.isAlive == true) {
+            VoiceLog.warn(TAG, "Mic thread still alive after 500ms; thread will release AudioRecord on exit")
+        } else if (activeRecordThread == null || recordRel.compareAndSet(false, true)) {
+            runCatching { activeEc?.release() }
+            runCatching { activeNs?.release() }
+            runCatching { activeRecord?.release() }
         }
-        runCatching { track?.release() }
-        track = null
+        if (activePlayThread?.isAlive == true) {
+            VoiceLog.warn(TAG, "Speaker thread still alive after 500ms; thread will release AudioTrack on exit")
+        } else if (activePlayThread == null || trackRel.compareAndSet(false, true)) {
+            runCatching {
+                activeTrack?.pause()
+                activeTrack?.flush()
+                activeTrack?.stop()
+            }
+            runCatching { activeTrack?.release() }
+        }
         playing.set(false)
         micLevel = 0f
         speakerLevel = 0f
@@ -285,52 +318,77 @@ class LiveAudioEngine(context: Context) : LiveAudioIO {
         VoiceLog.info(TAG, "Audio stopped")
     }
 
-    private fun readLoop(recorder: AudioRecord, chunkBytes: Int) {
-        val buffer = ByteArray(chunkBytes)
-        while (running.get()) {
-            val read = recorder.read(buffer, 0, buffer.size)
-            if (read < 0) {
-                if (running.get()) {
-                    VoiceLog.warn(TAG, "Microphone read failed: $read")
-                    mainHandler.post { onInterrupted?.invoke() }
-                }
-                break
-            }
-            if (read == 0) continue
-            val chunk = buffer.copyOf(read)
-            micLevel = loudness(chunk)
-            onMicrophoneAudio?.invoke(chunk)
-        }
-    }
-
-    private fun playLoop(player: AudioTrack) {
-        val sliceBytes = max(2, outputRate * 2 * PLAYBACK_SLICE_MS / 1_000 and 1.inv())
-        while (running.get()) {
-            val chunk = queue.poll(QUEUE_POLL_MS, TimeUnit.MILLISECONDS)
-            if (chunk == null) {
-                checkDrained(player)
-                continue
-            }
-            if (chunk.generation != generation.get()) continue
-            var offset = 0
-            // Small slices keep a barge-in from letting much stale audio through.
-            while (offset < chunk.bytes.size && running.get() && chunk.generation == generation.get()) {
-                val length = min(sliceBytes, chunk.bytes.size - offset)
-                val written = synchronized(playbackLock) {
-                    if (chunk.generation != generation.get() || !running.get()) 0
-                    else player.write(chunk.bytes, offset, length, AudioTrack.WRITE_BLOCKING)
-                }
-                if (written <= 0) {
-                    if (written < 0 && running.get() && chunk.generation == generation.get()) {
+    private fun readLoop(
+        recorder: AudioRecord,
+        ec: AcousticEchoCanceler?,
+        ns: NoiseSuppressor?,
+        chunkBytes: Int,
+        released: AtomicBoolean
+    ) {
+        try {
+            val buffer = ByteArray(chunkBytes)
+            while (running.get()) {
+                val read = recorder.read(buffer, 0, buffer.size)
+                if (read < 0) {
+                    if (running.get()) {
+                        VoiceLog.warn(TAG, "Microphone read failed: $read")
                         mainHandler.post { onInterrupted?.invoke() }
                     }
                     break
                 }
-                speakerLevel = loudness(chunk.bytes, offset, written)
-                offset += written
+                if (read == 0) continue
+                val chunk = buffer.copyOf(read)
+                micLevel = loudness(chunk)
+                onMicrophoneAudio?.invoke(chunk)
             }
-            synchronized(playbackLock) {
-                if (chunk.generation == generation.get()) framesWritten.addAndGet((offset / 2).toLong())
+        } finally {
+            if (released.compareAndSet(false, true)) {
+                runCatching { ec?.release() }
+                runCatching { ns?.release() }
+                runCatching { recorder.release() }
+            }
+        }
+    }
+
+    private fun playLoop(player: AudioTrack, released: AtomicBoolean) {
+        try {
+            val sliceBytes = max(2, outputRate * 2 * PLAYBACK_SLICE_MS / 1_000 and 1.inv())
+            while (running.get()) {
+                val chunk = queue.poll(QUEUE_POLL_MS, TimeUnit.MILLISECONDS)
+                if (chunk == null) {
+                    checkDrained(player)
+                    continue
+                }
+                if (chunk.generation != generation.get()) continue
+                var offset = 0
+                // Small slices keep a barge-in from letting much stale audio through.
+                // Keep blocking AudioTrack.write OUTSIDE playbackLock so stopPlayback/play never stall.
+                while (offset < chunk.bytes.size && running.get() && chunk.generation == generation.get()) {
+                    val length = min(sliceBytes, chunk.bytes.size - offset)
+                    val written = runCatching {
+                        player.write(chunk.bytes, offset, length, AudioTrack.WRITE_BLOCKING)
+                    }.getOrElse { -1 }
+                    if (written <= 0) {
+                        if (written < 0 && running.get() && chunk.generation == generation.get()) {
+                            mainHandler.post { onInterrupted?.invoke() }
+                        }
+                        break
+                    }
+                    speakerLevel = loudness(chunk.bytes, offset, written)
+                    offset += written
+                }
+                synchronized(playbackLock) {
+                    if (chunk.generation == generation.get()) framesWritten.addAndGet((offset / 2).toLong())
+                }
+            }
+        } finally {
+            if (released.compareAndSet(false, true)) {
+                runCatching {
+                    player.pause()
+                    player.flush()
+                    player.stop()
+                }
+                runCatching { player.release() }
             }
         }
     }

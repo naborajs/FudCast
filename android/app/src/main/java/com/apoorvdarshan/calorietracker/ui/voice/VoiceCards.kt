@@ -324,7 +324,7 @@ internal fun changeText(change: VoiceChange, units: CardUnits): String = when (c
     is VoiceChange.LogBodyFat -> stringResource(R.string.voice_change_body_fat, String.format(LocalConfiguration.current.locales[0], "%.1f%%", change.percent))
     is VoiceChange.LogWorkout -> pluralStringResource(R.plurals.voice_change_workout, change.exerciseCount, change.exerciseCount)
     is VoiceChange.LogCardio -> stringResource(R.string.voice_change_cardio, change.activity, change.minutes)
-    is VoiceChange.UpdateSetting -> stringResource(R.string.voice_change_setting, settingLabel(change.key), settingValue(change.key, change.value))
+    is VoiceChange.UpdateSetting -> stringResource(R.string.voice_change_setting, settingLabel(change.key), settingValue(change.key, change.value, units))
 }
 
 @Composable
@@ -348,12 +348,19 @@ internal fun settingLabel(key: VoiceSettingKey): String = stringResource(
 )
 
 @Composable
-private fun settingValue(key: VoiceSettingKey, value: String): String = when (key) {
+private fun settingValue(key: VoiceSettingKey, value: String, units: CardUnits): String = when (key) {
     VoiceSettingKey.THEME_COLOR -> stringResource(AppThemeColor.fromKey(value).displayNameRes)
     VoiceSettingKey.APPEARANCE -> stringResource(
         when (value) {
             "light" -> R.string.settings_appearance_light
             "dark" -> R.string.settings_appearance_dark
+            "darkGray" -> R.string.settings_appearance_dark_gray
+            "nature" -> R.string.settings_appearance_nature
+            "natureDark" -> R.string.settings_appearance_nature_dark
+            "signal" -> R.string.settings_appearance_signal
+            "signalDark" -> R.string.settings_appearance_signal_dark
+            "cobalt" -> R.string.settings_appearance_cobalt
+            "cobaltDark" -> R.string.settings_appearance_cobalt_dark
             else -> R.string.settings_appearance_system
         }
     )
@@ -363,7 +370,7 @@ private fun settingValue(key: VoiceSettingKey, value: String): String = when (ke
         LocalEnergyUnit.current.displayValue(value.toIntOrNull() ?: 0)
     )
     VoiceSettingKey.PROTEIN_GOAL_G, VoiceSettingKey.CARBS_GOAL_G, VoiceSettingKey.FAT_GOAL_G -> "$value g"
-    VoiceSettingKey.WATER_GOAL_ML -> "$value ml"
+    VoiceSettingKey.WATER_GOAL_ML -> units.water.format(value.toIntOrNull() ?: 0)
     VoiceSettingKey.ASSISTANT_VOICE -> LiveProvider.voiceDisplayName(value)
     VoiceSettingKey.ASSISTANT_AUTO_CAPTURE, VoiceSettingKey.ASSISTANT_CONFIRM_SAVES ->
         stringResource(if (value == "true") R.string.voice_on else R.string.voice_off)
