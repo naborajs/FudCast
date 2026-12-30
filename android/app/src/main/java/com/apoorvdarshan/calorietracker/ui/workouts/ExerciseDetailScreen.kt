@@ -112,7 +112,7 @@ fun ExerciseDetailScreen(
                 Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.back),
                 tint = colors.accent,
-                modifier = Modifier.align(Alignment.CenterStart).size(40.dp).clip(CircleShape).clickable { onBack() }.padding(8.dp)
+                modifier = Modifier.align(Alignment.CenterStart).size(48.dp).clip(CircleShape).clickable { onBack() }.padding(12.dp)
             )
             Text(
                 LocalExerciseLabels.current.name(item.id, item.name),

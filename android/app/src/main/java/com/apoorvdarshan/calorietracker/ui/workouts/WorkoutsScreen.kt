@@ -476,12 +476,20 @@ internal fun SearchPill(value: String, onValueChange: (String) -> Unit, modifier
             modifier = Modifier.weight(1f).testTag("workouts.search")
         )
         if (value.isNotEmpty()) {
-            Icon(
-                Icons.Filled.Cancel,
-                contentDescription = stringResource(R.string.clear_search),
-                tint = colors.mutedText,
-                modifier = Modifier.size(18.dp).clip(CircleShape).clickable { onValueChange("") }
-            )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button) { onValueChange("") },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Cancel,
+                    contentDescription = stringResource(R.string.clear_search),
+                    tint = colors.mutedText,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

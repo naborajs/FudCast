@@ -69,9 +69,13 @@ internal fun WorkoutTextSheet(
 ) {
     var description by rememberSaveable { mutableStateOf(initialDescription) }
     var draftJson by rememberSaveable { mutableStateOf<String?>(null) }
-    val draft = remember(draftJson) { draftJson?.let { Json.decodeFromString<WorkoutTextDraft>(it) } }
+    val draft = remember(draftJson) {
+        draftJson?.let { runCatching { Json.decodeFromString<WorkoutTextDraft>(it) }.getOrNull() }
+    }
     var followUpsJson by rememberSaveable { mutableStateOf("[]") }
-    val followUps = remember(followUpsJson) { Json.decodeFromString<List<WorkoutFollowUp>>(followUpsJson) }
+    val followUps = remember(followUpsJson) {
+        runCatching { Json.decodeFromString<List<WorkoutFollowUp>>(followUpsJson) }.getOrDefault(emptyList())
+    }
     var question by rememberSaveable { mutableStateOf<String?>(null) }
     var options by rememberSaveable { mutableStateOf(listOf<String>()) }
     var reply by rememberSaveable { mutableStateOf("") }
