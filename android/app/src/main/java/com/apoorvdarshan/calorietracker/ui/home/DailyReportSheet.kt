@@ -46,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -66,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.apoorvdarshan.calorietracker.models.FoodEntry
+import com.apoorvdarshan.calorietracker.models.OptionalNutrientGoals
+import com.apoorvdarshan.calorietracker.models.SupplementalNutrient
 import com.apoorvdarshan.calorietracker.models.UserProfile
 import com.apoorvdarshan.calorietracker.models.WaterEntry
 import com.apoorvdarshan.calorietracker.models.WaterUnit
@@ -74,10 +77,13 @@ import com.apoorvdarshan.calorietracker.services.FoodImageStore
 import com.apoorvdarshan.calorietracker.services.ai.MealAuditResult
 import com.apoorvdarshan.calorietracker.ui.components.AppCard
 import com.apoorvdarshan.calorietracker.ui.components.AppLayout
+import com.apoorvdarshan.calorietracker.ui.components.LocalEnergyUnit
 import com.apoorvdarshan.calorietracker.ui.components.OnCalorie
 import com.apoorvdarshan.calorietracker.ui.components.energyText
 import com.apoorvdarshan.calorietracker.ui.theme.AppColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -108,6 +114,7 @@ fun DailyReportSheet(
     weightMetric: Boolean,
     today: LocalDate = LocalDate.now(),
     imageStore: FoodImageStore? = null,
+    optionalNutrientGoals: OptionalNutrientGoals = OptionalNutrientGoals.Default,
     onVerifyDay: (suspend (List<FoodEntry>, (Int, Int) -> Unit) -> List<MealAuditResult>)? = null,
     onApplyVerified: (suspend (List<FoodEntry>) -> Unit)? = null,
     onAskCoach: ((String) -> Unit)? = null,
@@ -118,13 +125,26 @@ fun DailyReportSheet(
     var tab by rememberSaveable(initialTab) { mutableStateOf(if (initialTab == "weekly") "weekly" else "daily") }
     var expandedMealId by remember { mutableStateOf<UUID?>(null) }
     var showAllMicros by remember { mutableStateOf(true) }
+    var showWeeklyMicros by remember { mutableStateOf(true) }
+    val energyUnit = LocalEnergyUnit.current
 
     val scope = rememberCoroutineScope()
+    var verifyJob by remember { mutableStateOf<Job?>(null) }
     var verifying by remember { mutableStateOf(false) }
+    var applying by remember(activeDate) { mutableStateOf(false) }
     var verifyStep by remember { mutableStateOf("") }
     var verifyError by remember { mutableStateOf<String?>(null) }
     var auditResults by remember(activeDate) { mutableStateOf<List<MealAuditResult>?>(null) }
     var appliedToast by remember(activeDate) { mutableStateOf<String?>(null) }
+    val primaryAccent = MaterialTheme.colorScheme.primary
+
+    LaunchedEffect(activeDate) {
+        verifyJob?.cancel()
+        verifyJob = null
+        verifying = false
+        verifyStep = ""
+        verifyError = null
+    }
 
     val zone = remember { ZoneId.systemDefault() }
     val dayFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()) }
@@ -150,7 +170,7 @@ fun DailyReportSheet(
         )
     }
 
-    val weekly = remember(activeDate, allFoods, allWaters, allWorkouts, allWeights, calorieGoal, proteinGoal) {
+    val weekly = remember(activeDate, allFoods, allWaters, allWorkouts, allWeights, calorieGoal, proteinGoal, carbsGoal, fatGoal, waterGoalMl) {
         DailyReportCalculator.computeWeekly(
             endDate = activeDate,
             allFoods = allFoods,
@@ -159,7 +179,10 @@ fun DailyReportSheet(
             allWeights = allWeights,
             calorieGoal = calorieGoal,
             proteinGoal = proteinGoal,
-            zone = zone
+            zone = zone,
+            carbsGoal = carbsGoal,
+            fatGoal = fatGoal,
+            waterGoalMl = waterGoalMl
         )
     }
 
@@ -226,8 +249,11 @@ fun DailyReportSheet(
                         text = if (tab == "weekly") {
                             "${weekly.startDate.format(dayFmt)} – ${weekly.endDate.format(dayFmt)}"
                         } else {
-                            if (activeDate == today) "Today · ${activeDate.format(dayFmt)}"
-                            else activeDate.format(dayFmt)
+                            when (activeDate) {
+                                today -> "Today · ${activeDate.format(dayFmt)}"
+                                today.minusDays(1) -> "Yesterday · ${activeDate.format(dayFmt)}"
+                                else -> activeDate.format(dayFmt)
+                            }
                         },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -289,7 +315,7 @@ fun DailyReportSheet(
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = when {
-                                                daily.isCalorieOnTarget -> AppColors.AccentBlue
+                                                daily.isCalorieOnTarget -> primaryAccent
                                                 daily.caloriesRemaining > 0 -> AppColors.AccentOrange
                                                 else -> MaterialTheme.colorScheme.error
                                             },
@@ -301,7 +327,7 @@ fun DailyReportSheet(
                                     }
                                 }
 
-                                ReportMacroBar("Protein", daily.totalProtein, daily.proteinGoal.toDouble(), "g", AppColors.AccentBlue)
+                                ReportMacroBar("Protein", daily.totalProtein, daily.proteinGoal.toDouble(), "g", primaryAccent)
                                 ReportMacroBar("Carbs", daily.totalCarbs, daily.carbsGoal.toDouble(), "g", MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
                                 ReportMacroBar("Fat", daily.totalFat, daily.fatGoal.toDouble(), "g", AppColors.AccentOrange)
                                 Text(
@@ -341,7 +367,7 @@ fun DailyReportSheet(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             AppCard(modifier = Modifier.weight(1f), padding = PaddingValues(14.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Outlined.WaterDrop, null, tint = AppColors.AccentBlue, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.WaterDrop, null, tint = primaryAccent, modifier = Modifier.size(18.dp))
                                     Column {
                                         Text("Water", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f))
                                         Text(
@@ -392,7 +418,7 @@ fun DailyReportSheet(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Icon(Icons.Outlined.FactCheck, null, tint = AppColors.AccentBlue, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Outlined.FactCheck, null, tint = primaryAccent, modifier = Modifier.size(18.dp))
                                             Column {
                                                 Text("Verify & Refine with AI", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                                 Text(
@@ -403,32 +429,44 @@ fun DailyReportSheet(
                                             }
                                         }
                                         if (verifying) {
-                                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = AppColors.AccentBlue)
+                                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = primaryAccent)
                                         } else {
                                             Text(
                                                 if (auditResults == null) "Verify" else "Re-run",
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = AppColors.AccentBlue,
+                                                color = primaryAccent,
                                                 modifier = Modifier
                                                     .clip(CircleShape)
-                                                    .background(AppColors.AccentBlue.copy(alpha = 0.12f))
+                                                    .background(primaryAccent.copy(alpha = 0.12f))
                                                     .clickable {
+                                                        verifyJob?.cancel()
+                                                        val requestedDate = activeDate
                                                         verifyError = null
                                                         appliedToast = null
                                                         verifying = true
                                                         verifyStep = "Starting verification…"
-                                                        scope.launch {
-                                                            runCatching {
-                                                                onVerifyDay(dayEntriesFlat) { done, total ->
-                                                                    verifyStep = "Re-checking meal $done of $total…"
+                                                        verifyJob = scope.launch {
+                                                            try {
+                                                                val results = onVerifyDay(dayEntriesFlat) { done, total ->
+                                                                    if (activeDate == requestedDate) {
+                                                                        verifyStep = "Re-checking meal $done of $total…"
+                                                                    }
                                                                 }
-                                                            }.onSuccess { results ->
-                                                                auditResults = results
-                                                            }.onFailure { err ->
-                                                                verifyError = err.localizedMessage ?: "Verification failed. Check your AI key or network."
+                                                                if (activeDate == requestedDate) {
+                                                                    auditResults = results
+                                                                }
+                                                            } catch (e: CancellationException) {
+                                                                throw e
+                                                            } catch (err: Exception) {
+                                                                if (activeDate == requestedDate) {
+                                                                    verifyError = err.localizedMessage ?: "Verification failed. Check your AI key or network."
+                                                                }
+                                                            } finally {
+                                                                if (activeDate == requestedDate) {
+                                                                    verifying = false
+                                                                }
                                                             }
-                                                            verifying = false
                                                         }
                                                     }
                                                     .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -444,8 +482,8 @@ fun DailyReportSheet(
                                     }
                                     appliedToast?.let {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Icon(Icons.Outlined.CheckCircle, null, tint = AppColors.AccentBlue, modifier = Modifier.size(16.dp))
-                                            Text(it, fontSize = 12.sp, color = AppColors.AccentBlue, fontWeight = FontWeight.Medium)
+                                            Icon(Icons.Outlined.CheckCircle, null, tint = primaryAccent, modifier = Modifier.size(16.dp))
+                                            Text(it, fontSize = 12.sp, color = primaryAccent, fontWeight = FontWeight.Medium)
                                         }
                                     }
                                     auditResults?.let { results ->
@@ -459,10 +497,14 @@ fun DailyReportSheet(
                                         } else {
                                             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                                             changedList.forEach { res ->
-                                                val deltaSign = if (res.deltaCalories >= 0) "+" else ""
+                                                val deltaText = if (res.deltaCalories >= 0) {
+                                                    "+${energyText(res.deltaCalories)}"
+                                                } else {
+                                                    "-${energyText(abs(res.deltaCalories))}"
+                                                }
                                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     Text(
-                                                        "${res.original.name}: ${res.original.calories} → ${res.refined.calories} kcal ($deltaSign${res.deltaCalories})",
+                                                        "${res.original.name}: ${energyText(res.original.calories)} → ${energyText(res.refined.calories)} ($deltaText)",
                                                         fontSize = 12.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         style = TextStyle(fontFeatureSettings = "tnum")
@@ -477,19 +519,36 @@ fun DailyReportSheet(
                                             }
                                             if (onApplyVerified != null) {
                                                 TextButton(
+                                                    enabled = !applying,
                                                     onClick = {
+                                                        if (applying) return@TextButton
+                                                        val requestedDate = activeDate
+                                                        applying = true
+                                                        verifyError = null
                                                         scope.launch {
-                                                            onApplyVerified(changedList.map { it.refined })
-                                                            appliedToast = "Updated ${changedList.size} meal${if (changedList.size == 1) "" else "s"} with verified numbers."
-                                                            auditResults = null
+                                                            runCatching {
+                                                                onApplyVerified(changedList.map { it.refined })
+                                                            }.onSuccess {
+                                                                if (activeDate == requestedDate) {
+                                                                    appliedToast = "Updated ${changedList.size} meal${if (changedList.size == 1) "" else "s"} with verified numbers."
+                                                                    auditResults = null
+                                                                }
+                                                            }.onFailure { err ->
+                                                                if (activeDate == requestedDate) {
+                                                                    verifyError = err.localizedMessage ?: "Failed to apply upgrades."
+                                                                }
+                                                            }
+                                                            if (activeDate == requestedDate) {
+                                                                applying = false
+                                                            }
                                                         }
                                                     },
                                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                                                 ) {
                                                     Text(
-                                                        "Apply ${changedList.size} upgrade${if (changedList.size == 1) "" else "s"}",
+                                                        if (applying) "Applying…" else "Apply ${changedList.size} upgrade${if (changedList.size == 1) "" else "s"}",
                                                         fontWeight = FontWeight.SemiBold,
-                                                        color = AppColors.AccentBlue
+                                                        color = primaryAccent
                                                     )
                                                 }
                                             }
@@ -545,6 +604,7 @@ fun DailyReportSheet(
                         MicronutrientBreakdownCard(
                             title = "Minerals, Vitamins & Detail",
                             micros = daily.micros,
+                            userGoals = optionalNutrientGoals,
                             expanded = showAllMicros,
                             onToggle = { showAllMicros = !showAllMicros }
                         )
@@ -556,7 +616,7 @@ fun DailyReportSheet(
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     ReportStatCell("Avg / Day", weekly.avgCalories?.let { energyText(it) } ?: "—")
-                                    ReportStatCell("Logged Days", "${weekly.loggedDays} / 7")
+                                    ReportStatCell("Days Logged", "${weekly.loggedDays} / 7")
                                     ReportStatCell("Protein Hits", "${weekly.proteinGoalDays} / 7")
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -569,6 +629,30 @@ fun DailyReportSheet(
                                             val unit = if (weightMetric) "kg" else "lb"
                                             String.format(Locale.US, "%+.1f %s", value, unit)
                                         } ?: "—"
+                                    )
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    ReportStatCell("Total Water", waterUnit.format(weekly.totalWaterMl))
+                                    ReportStatCell("Workout Burn", if (weekly.totalWorkoutBurn > 0) energyText(weekly.totalWorkoutBurn) else "—")
+                                    ReportStatCell("Avg Fiber", weekly.avgFiber?.let { "${it.roundToInt()} g" } ?: "—")
+                                }
+                                if (weekly.loggedDays > 0) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                                    Text(
+                                        "Average Daily Macros",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    ReportMacroBar("Avg Protein", weekly.avgProtein ?: 0.0, weekly.proteinGoal.toDouble(), "g", primaryAccent)
+                                    ReportMacroBar("Avg Carbs", weekly.avgCarbs ?: 0.0, weekly.carbsGoal.toDouble(), "g", MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
+                                    ReportMacroBar("Avg Fat", weekly.avgFat ?: 0.0, weekly.fatGoal.toDouble(), "g", AppColors.AccentOrange)
+                                    ReportMacroBar(
+                                        "Avg Fiber",
+                                        weekly.avgFiber ?: 0.0,
+                                        optionalNutrientGoals.fiber.takeIf { it > 0 }?.toDouble() ?: 30.0,
+                                        "g",
+                                        primaryAccent.copy(alpha = 0.8f)
                                     )
                                 }
                                 if (weekly.loggedDays > 0 && weekly.calorieGoal > 0) {
@@ -605,7 +689,7 @@ fun DailyReportSheet(
                                         val frac = (d.calories.toFloat() / maxKcal.toFloat()).coerceIn(0f, 1f)
                                         val barColor = when {
                                             d.mealCount == 0 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
-                                            weekly.calorieGoal > 0 && abs(d.calories - weekly.calorieGoal) <= weekly.calorieGoal * 0.12 -> AppColors.AccentBlue
+                                            weekly.calorieGoal > 0 && abs(d.calories - weekly.calorieGoal) <= weekly.calorieGoal * 0.12 -> primaryAccent
                                             else -> AppColors.AccentOrange
                                         }
                                         Column(
@@ -621,7 +705,7 @@ fun DailyReportSheet(
                                             verticalArrangement = Arrangement.Bottom
                                         ) {
                                             Text(
-                                                if (d.calories > 0) "${d.calories}" else "",
+                                                if (d.calories > 0) "${energyUnit.displayValue(d.calories)}" else "",
                                                 fontSize = 9.sp,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
                                                 style = TextStyle(fontFeatureSettings = "tnum")
@@ -655,8 +739,9 @@ fun DailyReportSheet(
                         MicronutrientBreakdownCard(
                             title = "Avg Minerals & Vitamins / Day",
                             micros = weekly.avgMicros,
-                            expanded = true,
-                            onToggle = {}
+                            userGoals = optionalNutrientGoals,
+                            expanded = showWeeklyMicros,
+                            onToggle = { showWeeklyMicros = !showWeeklyMicros }
                         )
                     }
                 }
@@ -665,8 +750,8 @@ fun DailyReportSheet(
             if (onAskCoach != null) {
                 val avgKcal = if (weekly.loggedDays > 0) (weekly.avgCalories ?: 0) else 0
                 val avgProt = if (weekly.loggedDays > 0) (weekly.avgProtein?.roundToInt() ?: 0) else 0
-                val prompt = remember(daily, avgKcal, avgProt, weekly.loggedDays, calorieGoal, proteinGoal) {
-                    buildImprovePrompt(daily, avgKcal, avgProt, weekly.loggedDays, calorieGoal, proteinGoal)
+                val prompt = remember(daily, avgKcal, avgProt, weekly.loggedDays, calorieGoal, proteinGoal, energyUnit, waterUnit) {
+                    buildImprovePrompt(daily, avgKcal, avgProt, weekly.loggedDays, calorieGoal, proteinGoal, energyUnit, waterUnit)
                 }
                 Box(
                     modifier = Modifier
@@ -684,7 +769,7 @@ fun DailyReportSheet(
                 ) {
                     Text(
                         "Ask Coach how to improve",
-                        color = AppColors.AccentBlue,
+                        color = primaryAccent,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -733,9 +818,10 @@ private fun ReportMealRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (thumb != null) {
+            val thumbBitmap = thumb
+            if (thumbBitmap != null) {
                 Image(
-                    bitmap = thumb!!.asImageBitmap(),
+                    bitmap = thumbBitmap.asImageBitmap(),
                     contentDescription = entry.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -812,7 +898,7 @@ private fun ReportMealRow(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                "${ing.calories} kcal · P${ing.protein.roundToInt()} F${ing.fat.roundToInt()}",
+                                "${energyText(ing.calories)} · P${ing.protein.roundToInt()} F${ing.fat.roundToInt()}",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                                 style = TextStyle(fontFeatureSettings = "tnum")
@@ -833,7 +919,7 @@ private fun ReportMealRow(
                     Text(
                         quickMicros.joinToString(" · "),
                         fontSize = 11.sp,
-                        color = AppColors.AccentBlue,
+                        color = MaterialTheme.colorScheme.primary,
                         style = TextStyle(fontFeatureSettings = "tnum")
                     )
                 }
@@ -848,31 +934,46 @@ private data class MicroRowSpec(val label: String, val value: Double, val dv: Do
 private fun MicronutrientBreakdownCard(
     title: String,
     micros: MicronutrientTotals,
+    userGoals: OptionalNutrientGoals = OptionalNutrientGoals.Default,
     expanded: Boolean,
     onToggle: () -> Unit
 ) {
-    val rows = remember(micros) {
-        listOf(
-            MicroRowSpec("Iron", micros.iron, 18.0, "mg", true),
-            MicroRowSpec("Calcium", micros.calcium, 1000.0, "mg", true),
-            MicroRowSpec("Magnesium", micros.magnesium, 400.0, "mg", true),
-            MicroRowSpec("Potassium", micros.potassium, 3500.0, "mg", true),
-            MicroRowSpec("Zinc", micros.zinc, 11.0, "mg", true),
-            MicroRowSpec("Sodium", micros.sodium, 2300.0, "mg", true),
-            MicroRowSpec("Fiber", micros.fiber, 30.0, "g", false),
-            MicroRowSpec("Sugar", micros.sugar, 50.0, "g", false),
-            MicroRowSpec("Added Sugar", micros.addedSugar, 25.0, "g", false),
-            MicroRowSpec("Saturated Fat", micros.saturatedFat, 20.0, "g", false),
-            MicroRowSpec("Omega-3", micros.omega3, 1.6, "g", false),
-            MicroRowSpec("Cholesterol", micros.cholesterol, 300.0, "mg", false),
-            MicroRowSpec("Vitamin A", micros.vitaminA, 900.0, "mcg", false),
-            MicroRowSpec("Vitamin C", micros.vitaminC, 90.0, "mg", false),
-            MicroRowSpec("Vitamin D", micros.vitaminD, 15.0, "mcg", false),
-            MicroRowSpec("Vitamin B12", micros.vitaminB12, 2.4, "mcg", false),
-            MicroRowSpec("Vitamin E", micros.vitaminE, 15.0, "mg", false),
-            MicroRowSpec("Vitamin K", micros.vitaminK, 120.0, "mcg", false),
-            MicroRowSpec("Folate", micros.folate, 400.0, "mcg", false)
+    val rows = remember(micros, userGoals) {
+        val base = listOf(
+            MicroRowSpec("Iron", micros.iron, userGoals.iron.takeIf { it > 0 }?.toDouble() ?: 18.0, "mg", true),
+            MicroRowSpec("Calcium", micros.calcium, userGoals.calcium.takeIf { it > 0 }?.toDouble() ?: 1000.0, "mg", true),
+            MicroRowSpec("Magnesium", micros.magnesium, userGoals.magnesium.takeIf { it > 0 }?.toDouble() ?: 400.0, "mg", true),
+            MicroRowSpec("Potassium", micros.potassium, userGoals.potassium.takeIf { it > 0 }?.toDouble() ?: 3500.0, "mg", true),
+            MicroRowSpec("Zinc", micros.zinc, userGoals.zinc.takeIf { it > 0 }?.toDouble() ?: 11.0, "mg", true),
+            MicroRowSpec("Sodium", micros.sodium, userGoals.sodium.takeIf { it > 0 }?.toDouble() ?: 2300.0, "mg", true),
+            MicroRowSpec("Fiber", micros.fiber, userGoals.fiber.takeIf { it > 0 }?.toDouble() ?: 30.0, "g", false),
+            MicroRowSpec("Sugar", micros.sugar, userGoals.sugar.takeIf { it > 0 }?.toDouble() ?: 50.0, "g", false),
+            MicroRowSpec("Added Sugar", micros.addedSugar, userGoals.addedSugar.takeIf { it > 0 }?.toDouble() ?: 25.0, "g", false),
+            MicroRowSpec("Saturated Fat", micros.saturatedFat, userGoals.saturatedFat.takeIf { it > 0 }?.toDouble() ?: 20.0, "g", false),
+            MicroRowSpec("Monounsaturated Fat", micros.monounsaturatedFat, 20.0, "g", false),
+            MicroRowSpec("Polyunsaturated Fat", micros.polyunsaturatedFat, 15.0, "g", false),
+            MicroRowSpec("Trans Fat", micros.transFat, userGoals.transFat.takeIf { it > 0 }?.toDouble() ?: 2.0, "g", false),
+            MicroRowSpec("Omega-3", micros.omega3, userGoals.omega3.takeIf { it > 0 }?.toDouble() ?: 1.6, "g", false),
+            MicroRowSpec("Cholesterol", micros.cholesterol, userGoals.cholesterol.takeIf { it > 0 }?.toDouble() ?: 300.0, "mg", false),
+            MicroRowSpec("Caffeine", micros.caffeine, userGoals.caffeine.takeIf { it > 0 }?.toDouble() ?: 400.0, "mg", false),
+            MicroRowSpec("Vitamin A", micros.vitaminA, userGoals.vitaminA.takeIf { it > 0 }?.toDouble() ?: 900.0, "mcg", false),
+            MicroRowSpec("Vitamin C", micros.vitaminC, userGoals.vitaminC.takeIf { it > 0 }?.toDouble() ?: 90.0, "mg", false),
+            MicroRowSpec("Vitamin D", micros.vitaminD, userGoals.vitaminD.takeIf { it > 0 }?.toDouble() ?: 15.0, "mcg", false),
+            MicroRowSpec("Vitamin B12", micros.vitaminB12, userGoals.vitaminB12.takeIf { it > 0 }?.toDouble() ?: 2.4, "mcg", false),
+            MicroRowSpec("Vitamin E", micros.vitaminE, userGoals.vitaminE.takeIf { it > 0 }?.toDouble() ?: 15.0, "mg", false),
+            MicroRowSpec("Vitamin K", micros.vitaminK, userGoals.vitaminK.takeIf { it > 0 }?.toDouble() ?: 120.0, "mcg", false),
+            MicroRowSpec("Folate", micros.folate, userGoals.folate.takeIf { it > 0 }?.toDouble() ?: 400.0, "mcg", false)
         )
+        val supplemental = micros.supplementalNutrients.entries
+            .filter { it.value > 0.0 }
+            .sortedBy { it.key }
+            .map { (key, value) ->
+                val spec = SupplementalNutrient.entries.firstOrNull { it.storageKey == key }
+                val label = spec?.displayName ?: key.replaceFirstChar { it.uppercaseChar() }
+                val goal = userGoals.supplementalNutrients[key]?.takeIf { it > 0 }?.toDouble() ?: 0.0
+                MicroRowSpec(label = label, value = value, dv = goal, unit = "g", isMineral = true)
+            }
+        base + supplemental
     }
 
     AppCard(padding = PaddingValues(16.dp)) {
@@ -897,19 +998,21 @@ private fun MicronutrientBreakdownCard(
                 )
             } else if (expanded) {
                 rows.filter { it.value > 0.0 }.forEach { spec ->
-                    val pct = (spec.value / spec.dv).coerceIn(0.0, 1.0).toFloat()
+                    val isLimit = spec.label == "Sodium" || spec.label == "Added Sugar" ||
+                        spec.label == "Saturated Fat" || spec.label == "Trans Fat" || spec.label == "Caffeine"
+                    val pct = if (spec.dv > 0.0) (spec.value / spec.dv).coerceIn(0.0, 1.0).toFloat() else 1f
                     val color = when {
-                        spec.label == "Sodium" || spec.label == "Added Sugar" || spec.label == "Saturated Fat" ->
-                            if (spec.value > spec.dv) MaterialTheme.colorScheme.error else AppColors.AccentOrange
-                        spec.isMineral -> AppColors.AccentBlue
+                        isLimit -> if (spec.dv > 0.0 && spec.value > spec.dv) MaterialTheme.colorScheme.error else AppColors.AccentOrange
+                        spec.isMineral -> MaterialTheme.colorScheme.primary
                         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                     }
                     val valFmt = if (spec.value >= 10) "${spec.value.roundToInt()}" else String.format(Locale.US, "%.1f", spec.value)
+                    val dvSuffix = if (spec.dv > 0.0) " (${((spec.value / spec.dv) * 100).roundToInt()}% DV)" else ""
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(spec.label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f))
                             Text(
-                                "$valFmt ${spec.unit} (${((spec.value / spec.dv) * 100).roundToInt()}% DV)",
+                                "$valFmt ${spec.unit}$dvSuffix",
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                                 style = TextStyle(fontFeatureSettings = "tnum")
@@ -945,19 +1048,45 @@ private fun MicronutrientBreakdownCard(
     }
 }
 
+private enum class MacroGoalStatus { HIT, OVER, LEFT }
+
 @Composable
 private fun ReportMacroBar(label: String, value: Double, goal: Double, unit: String, tint: Color) {
     val fraction = if (goal > 0) (value / goal).coerceIn(0.0, 1.0).toFloat() else 0f
+    val valueInt = value.roundToInt()
+    val goalInt = goal.roundToInt()
+    val status: Pair<MacroGoalStatus, String>? = when {
+        goalInt <= 0 -> null
+        valueInt in goalInt..(goalInt * 1.05).roundToInt() -> MacroGoalStatus.HIT to "Goal hit"
+        valueInt > (goalInt * 1.05).roundToInt() -> MacroGoalStatus.OVER to "+${valueInt - goalInt}$unit over"
+        else -> MacroGoalStatus.LEFT to "${goalInt - valueInt}$unit left"
+    }
+    val statusColor = when (status?.first) {
+        MacroGoalStatus.HIT -> MaterialTheme.colorScheme.primary
+        MacroGoalStatus.OVER -> MaterialTheme.colorScheme.error
+        MacroGoalStatus.LEFT, null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            val tail = if (goal > 0) " / ${goal.roundToInt()}$unit" else ""
-            Text(
-                "${value.roundToInt()}$unit$tail",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.68f),
-                style = TextStyle(fontFeatureSettings = "tnum")
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val tail = if (goalInt > 0) " / $goalInt$unit" else ""
+                Text(
+                    "$valueInt$unit$tail",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f),
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
+                if (status != null) {
+                    Text(
+                        status.second,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = statusColor,
+                        style = TextStyle(fontFeatureSettings = "tnum")
+                    )
+                }
+            }
         }
         Box(
             Modifier

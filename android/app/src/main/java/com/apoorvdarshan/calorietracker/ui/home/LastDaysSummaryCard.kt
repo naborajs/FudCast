@@ -33,11 +33,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.apoorvdarshan.calorietracker.models.EnergyUnit
 import com.apoorvdarshan.calorietracker.models.FoodEntry
 import com.apoorvdarshan.calorietracker.models.UserProfile
 import com.apoorvdarshan.calorietracker.models.WaterEntry
+import com.apoorvdarshan.calorietracker.models.WaterUnit
 import com.apoorvdarshan.calorietracker.models.WorkoutSession
 import com.apoorvdarshan.calorietracker.ui.components.AppLayout
+import com.apoorvdarshan.calorietracker.ui.components.LocalEnergyUnit
+import com.apoorvdarshan.calorietracker.ui.components.energyText
 import com.apoorvdarshan.calorietracker.ui.theme.AppColors
 import java.time.LocalDate
 import java.time.ZoneId
@@ -60,7 +64,8 @@ fun LastDaysSummaryCard(
     waterGoalMl: Int,
     onOpenReport: (LocalDate, String) -> Unit,
     onAskCoach: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    waterUnit: WaterUnit = WaterUnit.MILLILITERS
 ) {
     val zone = remember { ZoneId.systemDefault() }
     val dayShortFmt = remember { DateTimeFormatter.ofPattern("E", Locale.getDefault()) }
@@ -109,10 +114,12 @@ fun LastDaysSummaryCard(
     val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)
     val surfaceColor = MaterialTheme.colorScheme.surface
     val mutedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+    val accentColor = MaterialTheme.colorScheme.primary
+    val energyUnit = LocalEnergyUnit.current
     val cardShape = RoundedCornerShape(18.dp)
 
-    val coachPrompt = remember(activeReport, recentDays, calorieGoal, proteinGoal) {
-        buildImprovePrompt(activeReport, avgKcal, avgProtein, loggedCount, calorieGoal, proteinGoal)
+    val coachPrompt = remember(activeReport, recentDays, calorieGoal, proteinGoal, energyUnit, waterUnit) {
+        buildImprovePrompt(activeReport, avgKcal, avgProtein, loggedCount, calorieGoal, proteinGoal, energyUnit, waterUnit)
     }
 
     Column(
@@ -136,7 +143,7 @@ fun LastDaysSummaryCard(
                 Icon(
                     Icons.Outlined.Assessment,
                     contentDescription = null,
-                    tint = AppColors.AccentBlue,
+                    tint = accentColor,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
@@ -157,30 +164,48 @@ fun LastDaysSummaryCard(
                     "7-day report",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
-                    color = AppColors.AccentBlue
+                    color = accentColor
                 )
                 Icon(
                     Icons.Outlined.ChevronRight,
                     contentDescription = null,
-                    tint = AppColors.AccentBlue,
+                    tint = accentColor,
                     modifier = Modifier.size(15.dp)
                 )
             }
         }
 
         // Snapshot line for selected day vs 7-day avg
-        val dayLabel = if (selectedDate == today) "Today" else selectedDate.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))
-        val goalTail = if (calorieGoal > 0) " / $calorieGoal kcal" else " kcal"
+        val dayLabel = DailyReportCalculator.displayDayLabel(selectedDate, today)
+        val waterTail = if (activeReport.waterMl > 0) " · ${waterUnit.format(activeReport.waterMl)}" else ""
+        val energyLine = if (calorieGoal > 0) {
+            "${energyText(activeReport.totalCalories)} / ${energyText(calorieGoal)}"
+        } else {
+            energyText(activeReport.totalCalories)
+        }
         Text(
-            "$dayLabel: ${activeReport.totalCalories}$goalTail · ${activeReport.totalProtein.roundToInt()}g protein · ${activeReport.mealCount} meals",
+            "$dayLabel: $energyLine · ${activeReport.totalProtein.roundToInt()}g protein · ${activeReport.mealCount} meal${if (activeReport.mealCount == 1) "" else "s"}$waterTail",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        if (selectedDate == today) {
+            val yesterday = recentDays.firstOrNull { it.date == today.minusDays(1) }
+            if (yesterday != null && yesterday.mealCount > 0) {
+                val yEnergy = if (calorieGoal > 0) "${energyText(yesterday.totalCalories)} / ${energyText(calorieGoal)}" else energyText(yesterday.totalCalories)
+                Text(
+                    "Yesterday: $yEnergy · ${yesterday.totalProtein.roundToInt()}g protein · ${waterUnit.format(yesterday.waterMl)}",
+                    fontSize = 12.sp,
+                    color = mutedColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         if (loggedCount > 0) {
             Text(
-                "7-day avg ($loggedCount logged days): $avgKcal kcal · ${avgProtein}g protein",
+                "7-day avg ($loggedCount logged days): ${energyText(avgKcal)} · ${avgProtein}g protein",
                 fontSize = 12.sp,
                 color = mutedColor
             )
@@ -196,7 +221,7 @@ fun LastDaysSummaryCard(
                 val hitProtein = proteinGoal > 0 && rep.totalProtein >= proteinGoal * 0.85
                 val dotColor = when {
                     rep.mealCount == 0 -> borderColor
-                    hitProtein -> AppColors.AccentBlue
+                    hitProtein -> accentColor
                     else -> AppColors.AccentOrange
                 }
                 val tileBg = if (isSelected) {
@@ -211,7 +236,7 @@ fun LastDaysSummaryCard(
                         .background(tileBg)
                         .border(
                             width = if (isSelected) 1.dp else 0.5.dp,
-                            color = if (isSelected) AppColors.AccentBlue else borderColor,
+                            color = if (isSelected) accentColor else borderColor,
                             shape = RoundedCornerShape(10.dp)
                         )
                         .clickable { onOpenReport(rep.date, "daily") }
@@ -219,10 +244,12 @@ fun LastDaysSummaryCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
+                    val isYesterday = rep.date == today.minusDays(1)
                     Text(
-                        rep.date.format(dayShortFmt).take(2),
+                        if (isYesterday) "Yest" else rep.date.format(dayShortFmt).take(2),
                         fontSize = 10.sp,
-                        color = mutedColor
+                        fontWeight = if (isYesterday) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isYesterday) accentColor else mutedColor
                     )
                     Text(
                         rep.date.dayOfMonth.toString(),
@@ -285,20 +312,26 @@ internal fun buildImprovePrompt(
     avgProtein: Int,
     loggedDays: Int,
     calorieGoal: Int,
-    proteinGoal: Int
+    proteinGoal: Int,
+    energyUnit: EnergyUnit = EnergyUnit.KCAL,
+    waterUnit: WaterUnit = WaterUnit.MILLILITERS,
+    locale: Locale = Locale.getDefault()
 ): String {
+    val unitLabel = if (energyUnit == EnergyUnit.KJ) "kJ" else "kcal"
+    fun fmtEnergy(kcal: Int) = "${energyUnit.number(kcal, locale)} $unitLabel"
     val flatMeals = report.mealsByType.values.flatten()
-    val mealNames = flatMeals.take(6).joinToString(", ") { "${it.name} (${it.calories} kcal, ${it.protein.roundToInt()}g P)" }
-        .ifBlank { "no meals logged yet" }
+    val mealNames = flatMeals.take(6).joinToString(", ") {
+        "${it.name} (${fmtEnergy(it.calories)}, ${it.protein.roundToInt()}g P)"
+    }.ifBlank { "no meals logged yet" }
     val pGap = if (proteinGoal > 0) (proteinGoal - report.totalProtein.roundToInt()).coerceAtLeast(0) else 0
     return buildString {
         append("Review my summary for ${report.date} and give 3 specific, practical tips to improve. ")
-        append("Logged: ${report.totalCalories} kcal")
-        if (calorieGoal > 0) append(" (goal $calorieGoal kcal)")
+        append("Logged: ${fmtEnergy(report.totalCalories)}")
+        if (calorieGoal > 0) append(" (goal ${fmtEnergy(calorieGoal)})")
         append(", protein ${report.totalProtein.roundToInt()}g")
         if (proteinGoal > 0) append(" (goal ${proteinGoal}g, ${pGap}g remaining)")
-        append(", carbs ${report.totalCarbs.roundToInt()}g, fat ${report.totalFat.roundToInt()}g, water ${report.waterMl} ml. ")
-        if (loggedDays > 0) append("7-day average ($loggedDays days): $avgKcal kcal, ${avgProtein}g protein. ")
+        append(", carbs ${report.totalCarbs.roundToInt()}g, fat ${report.totalFat.roundToInt()}g, water ${waterUnit.format(report.waterMl)}. ")
+        if (loggedDays > 0) append("7-day average ($loggedDays days): ${fmtEnergy(avgKcal)}, ${avgProtein}g protein. ")
         append("Meals: $mealNames.")
     }
 }

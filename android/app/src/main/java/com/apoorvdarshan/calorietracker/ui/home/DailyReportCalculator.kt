@@ -1,17 +1,21 @@
 package com.apoorvdarshan.calorietracker.ui.home
 
+import com.apoorvdarshan.calorietracker.models.EnergyUnit
 import com.apoorvdarshan.calorietracker.models.FoodEntry
 import com.apoorvdarshan.calorietracker.models.MealType
 import com.apoorvdarshan.calorietracker.models.WaterEntry
+import com.apoorvdarshan.calorietracker.models.WaterUnit
 import com.apoorvdarshan.calorietracker.models.WeightEntry
 import com.apoorvdarshan.calorietracker.models.WorkoutDate
 import com.apoorvdarshan.calorietracker.models.WorkoutSession
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Aggregated vitamins, minerals, fats, and sugar totals (null only when nothing was recorded). */
+/** Aggregated vitamins, minerals, fats, sugar, caffeine, and supplemental totals. */
 data class MicronutrientTotals(
     val fiber: Double = 0.0,
     val sugar: Double = 0.0,
@@ -35,19 +39,29 @@ data class MicronutrientTotals(
     val vitaminB12: Double = 0.0,
     val vitaminE: Double = 0.0,
     val vitaminK: Double = 0.0,
-    val folate: Double = 0.0
+    val folate: Double = 0.0,
+    val supplementalNutrients: Map<String, Double> = emptyMap()
 ) {
     val hasAnyTracked: Boolean
         get() = listOf(
-            fiber, sugar, addedSugar, saturatedFat, cholesterol, omega3,
-            sodium, potassium, calcium, iron, magnesium, zinc,
-            vitaminA, vitaminC, vitaminD, vitaminB12, vitaminE, vitaminK, folate
-        ).any { it > 0.0 }
+            fiber, sugar, addedSugar, saturatedFat, monounsaturatedFat, polyunsaturatedFat,
+            transFat, cholesterol, omega3, caffeine, sodium, potassium, calcium, iron,
+            magnesium, zinc, vitaminA, vitaminC, vitaminD, vitaminB12, vitaminE, vitaminK, folate
+        ).any { it > 0.0 } || supplementalNutrients.values.any { it > 0.0 }
 
     companion object {
         fun fromEntries(entries: List<FoodEntry>, divisor: Double = 1.0): MicronutrientTotals {
             val d = divisor.coerceAtLeast(1.0)
             fun sum(sel: (FoodEntry) -> Double?) = entries.sumOf { sel(it) ?: 0.0 } / d
+            val supplementalSums = mutableMapOf<String, Double>()
+            entries.forEach { entry ->
+                entry.supplementalNutrients.forEach { (key, value) ->
+                    if (value > 0.0) {
+                        supplementalSums[key] = (supplementalSums[key] ?: 0.0) + value
+                    }
+                }
+            }
+            val supplementalAveraged = supplementalSums.mapValues { (_, total) -> total / d }
             return MicronutrientTotals(
                 fiber = sum { it.fiber },
                 sugar = sum { it.sugar },
@@ -71,7 +85,8 @@ data class MicronutrientTotals(
                 vitaminB12 = sum { it.vitaminB12 },
                 vitaminE = sum { it.vitaminE },
                 vitaminK = sum { it.vitaminK },
-                folate = sum { it.folate }
+                folate = sum { it.folate },
+                supplementalNutrients = supplementalAveraged
             )
         }
     }
@@ -107,6 +122,8 @@ data class DailyReportData(
         get() = proteinGoal > 0 && totalProtein.roundToInt() >= proteinGoal
     val underLoggedHint: Boolean
         get() = mealCount in 1..2 && calorieGoal > 0 && totalCalories < (calorieGoal * 0.65).roundToInt()
+
+    fun isYesterday(today: LocalDate = LocalDate.now()): Boolean = date == today.minusDays(1)
 }
 
 data class WeeklyDaySummary(
@@ -134,7 +151,13 @@ data class WeeklyReportData(
     val totalWorkouts: Int,
     val totalWorkoutBurn: Int,
     val weightChangeKg: Double?,
-    val avgMicros: MicronutrientTotals = MicronutrientTotals()
+    val avgMicros: MicronutrientTotals = MicronutrientTotals(),
+    val avgCarbs: Double? = null,
+    val avgFat: Double? = null,
+    val avgFiber: Double? = null,
+    val carbsGoal: Int = 0,
+    val fatGoal: Int = 0,
+    val waterGoalMl: Int = 0
 ) {
     val unloggedDays: Int get() = (7 - loggedDays).coerceAtLeast(0)
     val loggedDaysBalance: Int get() = (calorieGoal * loggedDays) - totalCalories
@@ -142,9 +165,15 @@ data class WeeklyReportData(
 
 /**
  * Pure JVM calculator powering FudCast's clickable Daily / Weekly report sheet and richer
- * daily summary notifications.
+ * daily & weekly summary notifications.
  */
 object DailyReportCalculator {
+
+    fun displayDayLabel(date: LocalDate, today: LocalDate = LocalDate.now()): String = when (date) {
+        today -> "Today"
+        today.minusDays(1) -> "Yesterday"
+        else -> date.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()))
+    }
 
     fun computeDaily(
         date: LocalDate,
@@ -212,7 +241,10 @@ object DailyReportCalculator {
         allWeights: List<WeightEntry>,
         calorieGoal: Int,
         proteinGoal: Int,
-        zone: ZoneId = ZoneId.systemDefault()
+        zone: ZoneId = ZoneId.systemDefault(),
+        carbsGoal: Int = 0,
+        fatGoal: Int = 0,
+        waterGoalMl: Int = 0
     ): WeeklyReportData {
         val startDate = endDate.minusDays(6)
         val dates = (0L..6L).map { startDate.plusDays(it) }
@@ -239,6 +271,12 @@ object DailyReportCalculator {
         val totalCalories = logged.sumOf { it.calories }
         val avgCalories = if (loggedDays > 0) (totalCalories.toDouble() / loggedDays).roundToInt() else null
         val avgProtein = if (loggedDays > 0) logged.sumOf { it.protein } / loggedDays else null
+        val loggedDatesSet = logged.map { it.date }.toSet()
+        val loggedWeekFoods = allFoods.filter { it.timestamp.atZone(zone).toLocalDate() in loggedDatesSet }
+        val avgCarbs = if (loggedDays > 0) loggedWeekFoods.sumOf { it.carbs } / loggedDays else null
+        val avgFat = if (loggedDays > 0) loggedWeekFoods.sumOf { it.fat } / loggedDays else null
+        val avgFiber = if (loggedDays > 0) loggedWeekFoods.sumOf { it.fiber ?: 0.0 } / loggedDays else null
+
         val calorieTargetDays = if (calorieGoal > 0) {
             logged.count { abs(it.calories - calorieGoal) <= calorieGoal * 0.12 }
         } else 0
@@ -256,8 +294,6 @@ object DailyReportCalculator {
             weekWeights.last().weightKg - weekWeights.first().weightKg
         } else null
 
-        val loggedDatesSet = logged.map { it.date }.toSet()
-        val loggedWeekFoods = allFoods.filter { it.timestamp.atZone(zone).toLocalDate() in loggedDatesSet }
         return WeeklyReportData(
             startDate = startDate,
             endDate = endDate,
@@ -274,31 +310,87 @@ object DailyReportCalculator {
             totalWorkouts = totalWorkouts,
             totalWorkoutBurn = days.sumOf { it.workoutBurn },
             weightChangeKg = weightChange,
-            avgMicros = if (loggedDays > 0) MicronutrientTotals.fromEntries(loggedWeekFoods, loggedDays.toDouble()) else MicronutrientTotals()
+            avgMicros = if (loggedDays > 0) MicronutrientTotals.fromEntries(loggedWeekFoods, loggedDays.toDouble()) else MicronutrientTotals(),
+            avgCarbs = avgCarbs,
+            avgFat = avgFat,
+            avgFiber = avgFiber,
+            carbsGoal = carbsGoal.coerceAtLeast(0),
+            fatGoal = fatGoal.coerceAtLeast(0),
+            waterGoalMl = waterGoalMl.coerceAtLeast(0)
         )
     }
 
-    /** Formats a concise local-diary summary sentence for the daily notification body. */
-    fun formatNotificationBody(report: DailyReportData): String {
-        if (report.mealCount == 0 && report.workoutCount == 0) {
-            return "No meals logged yet on ${report.date}. Tap to open your daily report."
+    /** Formats a rich local-diary summary sentence for the daily notification body. */
+    fun formatNotificationBody(
+        report: DailyReportData,
+        energyUnit: EnergyUnit = EnergyUnit.KCAL,
+        waterUnit: WaterUnit = WaterUnit.MILLILITERS,
+        today: LocalDate = LocalDate.now()
+    ): String {
+        val label = displayDayLabel(report.date, today)
+        if (report.mealCount == 0 && report.workoutCount == 0 && report.waterMl == 0) {
+            return "No meals logged on $label. Tap to review your daily report."
         }
-        val kcalPart = if (report.calorieGoal > 0) {
-            "${report.totalCalories} / ${report.calorieGoal} kcal"
+        val unitLabel = if (energyUnit == EnergyUnit.KJ) "kJ" else "kcal"
+        val eatenVal = energyUnit.displayValue(report.totalCalories)
+        val energyPart = if (report.calorieGoal > 0) {
+            "$eatenVal / ${energyUnit.displayValue(report.calorieGoal)} $unitLabel"
         } else {
-            "${report.totalCalories} kcal"
+            "$eatenVal $unitLabel"
         }
-        val proteinPart = if (report.proteinGoal > 0) {
-            "${report.totalProtein.roundToInt()}/${report.proteinGoal}g protein"
-        } else {
-            "${report.totalProtein.roundToInt()}g protein"
+        val macroParts = buildList {
+            val p = report.totalProtein.roundToInt()
+            add(if (report.proteinGoal > 0) "$p/${report.proteinGoal}g protein" else "${p}g protein")
+            add("C ${report.totalCarbs.roundToInt()}g")
+            add("F ${report.totalFat.roundToInt()}g")
+            if (report.totalFiber >= 0.5) add("Fiber ${report.totalFiber.roundToInt()}g")
         }
         val extras = buildList {
+            if (report.waterMl > 0) add("Water ${waterUnit.format(report.waterMl)}")
             if (report.mealCount > 0) add("${report.mealCount} meal${if (report.mealCount == 1) "" else "s"}")
-            if (report.workoutBurnCalories > 0) add("${report.workoutBurnCalories} kcal burned")
-            else if (report.workoutCount > 0) add("${report.workoutCount} workout${if (report.workoutCount == 1) "" else "s"}")
+            if (report.workoutBurnCalories > 0) {
+                add("${energyUnit.displayValue(report.workoutBurnCalories)} $unitLabel burned")
+            } else if (report.workoutCount > 0) {
+                add("${report.workoutCount} workout${if (report.workoutCount == 1) "" else "s"}")
+            }
             if (report.activeStreakDays > 1) add("${report.activeStreakDays}-day streak")
         }
-        return "$kcalPart · $proteinPart" + if (extras.isNotEmpty()) " · ${extras.joinToString(" · ")}" else ""
+        return "$label: $energyPart · ${macroParts.joinToString(" · ")}" +
+            if (extras.isNotEmpty()) "\n${extras.joinToString(" · ")}" else ""
+    }
+
+    /** Formats a rich 7-day weekly summary sentence for the weekly notification body. */
+    fun formatWeeklyNotificationBody(
+        report: WeeklyReportData,
+        energyUnit: EnergyUnit = EnergyUnit.KCAL,
+        waterUnit: WaterUnit = WaterUnit.MILLILITERS
+    ): String {
+        if (report.loggedDays == 0 && report.totalWorkouts == 0 && report.totalWaterMl == 0) {
+            return "No meals logged this past week. Tap to open your weekly report."
+        }
+        val unitLabel = if (energyUnit == EnergyUnit.KJ) "kJ" else "kcal"
+        val line1 = buildList {
+            add("${report.loggedDays}/7 days logged")
+            report.avgCalories?.let { add("Avg ${energyUnit.displayValue(it)} $unitLabel/day") }
+            if (report.calorieTargetDays > 0) add("${report.calorieTargetDays} on target")
+        }
+        val line2 = buildList {
+            report.avgProtein?.let { add("P ${it.roundToInt()}g") }
+            report.avgCarbs?.let { add("C ${it.roundToInt()}g") }
+            report.avgFat?.let { add("F ${it.roundToInt()}g") }
+            report.avgFiber?.takeIf { it >= 0.5 }?.let { add("Fiber ${it.roundToInt()}g") }
+        }
+        val line3 = buildList {
+            if (report.totalWaterMl > 0) add("Water ${waterUnit.format(report.totalWaterMl)}")
+            if (report.totalWorkouts > 0) {
+                val burnTail = if (report.totalWorkoutBurn > 0) " (${energyUnit.displayValue(report.totalWorkoutBurn)} $unitLabel)" else ""
+                add("${report.totalWorkouts} workout${if (report.totalWorkouts == 1) "" else "s"}$burnTail")
+            }
+        }
+        return buildString {
+            append(line1.joinToString(" · "))
+            if (line2.isNotEmpty()) append("\nAvg macros: ").append(line2.joinToString(" · "))
+            if (line3.isNotEmpty()) append("\n").append(line3.joinToString(" · "))
+        }
     }
 }
