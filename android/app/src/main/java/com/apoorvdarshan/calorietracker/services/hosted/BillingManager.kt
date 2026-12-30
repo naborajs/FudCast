@@ -156,6 +156,7 @@ class BillingManager(
     val offerings: StateFlow<OfferingsState> = _offerings.asStateFlow()
 
     private val purchaseInFlight = AtomicBoolean(false)
+    private val signatureLock = Any()
     private var lastSignature: Pair<HostedPlan, Int>? = null
 
     fun start() {
@@ -240,6 +241,7 @@ class BillingManager(
     suspend fun purchaseProduct(activity: Activity, product: StoreProduct): PurchaseOutcome = guarded {
         val result = Purchases.sharedInstance.awaitPurchase(PurchaseParams.Builder(activity, product).build())
         apply(result.customerInfo)
+        refreshQuotaInBackground()
         PurchaseOutcome.Success
     }
 
@@ -320,9 +322,12 @@ class BillingManager(
         // A plan change or a new consumable (e.g. a pending purchase that just
         // completed) means the Worker ledger changed: re-verify it now.
         val signature = plan to info.nonSubscriptionTransactions.size
-        val previous = lastSignature
-        lastSignature = signature
-        if (previous != null && previous != signature) refreshQuotaInBackground()
+        val changed = synchronized(signatureLock) {
+            val previous = lastSignature
+            lastSignature = signature
+            previous != null && previous != signature
+        }
+        if (changed) refreshQuotaInBackground()
     }
 
     companion object {

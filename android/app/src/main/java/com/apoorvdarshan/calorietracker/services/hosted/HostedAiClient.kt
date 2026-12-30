@@ -90,9 +90,10 @@ class HostedAiClient(
         maxImages: Int = HostedAiConstants.FREE_SCAN_MAX_IMAGES
     ): String {
         if (jpegImages.size > maxImages) throw tooManyImagesError(maxImages)
+        val encodedImages = withContext(Dispatchers.IO) { jpegImages.map(::base64) }
         val body = buildJsonObject {
             put("prompt", prompt)
-            putJsonArray("images") { jpegImages.forEach { add(base64(it)) } }
+            putJsonArray("images") { encodedImages.forEach { add(it) } }
             systemInstruction?.takeIf { it.isNotBlank() }?.let { put("systemInstruction", it) }
             if (jsonResponse) put("responseMimeType", "application/json")
         }
@@ -106,9 +107,14 @@ class HostedAiClient(
 
     /** Deepgram transcription of a recorded clip (Android records 16 kHz mono WAV). */
     suspend fun transcribe(audio: File, mimeType: String, language: String?): String {
-        val bytes = withContext(Dispatchers.IO) { audio.readBytes() }
+        val encoded = withContext(Dispatchers.IO) {
+            if (audio.length() > MAX_AUDIO_BYTES) {
+                throw AiError.Hosted(AiErrorKind.HOSTED_TOO_LARGE, "audio_too_large")
+            }
+            base64(audio.readBytes())
+        }
         val body = buildJsonObject {
-            put("audio", base64(bytes))
+            put("audio", encoded)
             put("mimeType", mimeType)
             language?.takeIf { LANGUAGE_PATTERN.matches(it) }?.let { put("language", it) }
         }
@@ -197,6 +203,7 @@ class HostedAiClient(
     }
 
     companion object {
+        private const val MAX_AUDIO_BYTES = 20L * 1024L * 1024L
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val LANGUAGE_PATTERN = Regex("^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$")
         private val RETRYABLE_CODES = setOf("upstream_unavailable", "entitlement_unavailable")

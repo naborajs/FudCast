@@ -172,7 +172,7 @@ class ChatService(
             )
             reply
         } catch (primaryError: Throwable) {
-            if (primaryError is kotlinx.coroutines.CancellationException) throw primaryError
+            if (isNonFallbackableError(primaryError)) throw primaryError
             if (isFudCastPrimary) recordQuotaError(model, primaryError)
             AiActivityLog.shared.record(
                 task = AiTaskKind.COACH_CHAT,
@@ -274,22 +274,42 @@ class ChatService(
         return when (provider.apiFormat) {
             AIProvider.ApiFormat.GEMINI -> {
                 val url = "$baseUrl/models/$model:generateContent"
-                val key = apiKey!!
+                val keyCandidates = keyStore.allGeminiApiKeys(primaryOverride = apiKey)
+                    .ifEmpty { listOf(apiKey!!) }
+                val genConfig = GeminiClient.GenerationConfig.forFoodAnalysis(
+                    model = model,
+                    maxOutputTokens = maxTokens,
+                    jsonResponse = false
+                ).toJson()
+                var activeKeyIndex = 0
                 runGeminiToolLoop(systemPrompt, history, newUserMessage, tools, imageBytes) { body ->
-                    if (model.startsWith("gemini-4-") || model == "gemini-helium") {
-                        val level = GeminiClient.thinkingLevel(model) ?: "low"
-                        body.put("generationConfig", JSONObject().put("thinkingConfig", JSONObject().put("thinkingLevel", level)))
+                    genConfig?.let { body.put("generationConfig", JSONObject(it.toString())) }
+                    val payload = body.toString().toRequestBody(JSON_MEDIA)
+                    var lastError: Throwable? = null
+                    while (activeKeyIndex < keyCandidates.size) {
+                        val key = keyCandidates[activeKeyIndex]
+                        try {
+                            return@runGeminiToolLoop RetryPolicy.execute {
+                                requestClient.newCall(
+                                    Request.Builder()
+                                        .url(url)
+                                        .addHeader("Content-Type", "application/json")
+                                        .addHeader("X-goog-api-key", key)
+                                        .post(payload)
+                                        .build()
+                                )
+                            }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (err: Throwable) {
+                            lastError = err
+                            val retryable = err is AiError.Failure &&
+                                err.kind in GEMINI_KEY_ROTATION_ERRORS
+                            if (!retryable || activeKeyIndex >= keyCandidates.lastIndex) throw err
+                            activeKeyIndex += 1
+                        }
                     }
-                    RetryPolicy.execute {
-                        requestClient.newCall(
-                            Request.Builder()
-                                .url(url)
-                                .addHeader("Content-Type", "application/json")
-                                .addHeader("X-goog-api-key", key)
-                                .post(body.toString().toRequestBody(JSON_MEDIA))
-                                .build()
-                        )
-                    }
+                    throw (lastError ?: AiError.InvalidResponse)
                 }
             }
             AIProvider.ApiFormat.ANTHROPIC -> runAnthropicToolLoop(requestClient, baseUrl, model, apiKey!!, systemPrompt, history, newUserMessage, tools, imageBytes, maxTokens)
@@ -448,9 +468,19 @@ class ChatService(
 
         repeat(MAX_TOOL_ROUNDS) {
             suspend fun request(compactRetry: Boolean): Pair<JSONObject, JSONObject> {
+                val requestMessages = if (compactRetry && provider != AIProvider.OPENROUTER) {
+                    JSONArray(messages.toString()).apply {
+                        put(JSONObject().put("role", "user").put(
+                            "content",
+                            "IMPORTANT: Your previous response was truncated or contained only reasoning. Reply concisely with the final answer now."
+                        ))
+                    }
+                } else {
+                    messages
+                }
                 val body = JSONObject().apply {
                     put("model", model)
-                    put("messages", messages)
+                    put("messages", requestMessages)
                     // Coach expects a complete JSON response, not SSE chunks.
                     put("stream", false)
                     put("tools", toolsArr)
@@ -473,7 +503,7 @@ class ChatService(
                     .post(requestBody.toRequestBody(JSON_MEDIA))
                 if (!apiKey.isNullOrEmpty()) builder.addHeader("Authorization", "Bearer $apiKey")
                 if (provider == AIProvider.OPENROUTER) {
-                    builder.addHeader("HTTP-Referer", "https://github.com/apoorvdarshan/fud-ai")
+                    builder.addHeader("HTTP-Referer", "https://github.com/naborajs/FudCast")
                     builder.addHeader("X-Title", "Fud AI")
                 }
                 val raw = RetryPolicy.execute { requestClient.newCall(builder.build()) }
@@ -482,7 +512,8 @@ class ChatService(
                 val choice = json.optJSONArray("choices")?.optJSONObject(0)
                     ?: throw if (error != null) AiError.Api(error) else AiError.InvalidResponse
                 if (choice.optString("finish_reason") == "error") {
-                    throw AiError.Api(error ?: "The AI provider returned an error.")
+                    val choiceError = choice.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                    throw AiError.Api(choiceError ?: error ?: "The AI provider returned an error.")
                 }
                 val message = choice.optJSONObject("message") ?: throw AiError.InvalidResponse
                 return choice to message
@@ -499,7 +530,7 @@ class ChatService(
                 choice = retry.first
                 message = retry.second
                 if (choice.optString("finish_reason") == "length") {
-                    throw AiError.Api("The AI response was truncated twice. Try a shorter question or another model.")
+                    throw AiError.Failure(AiErrorKind.TRUNCATED)
                 }
             }
 
@@ -632,6 +663,10 @@ class ChatService(
                 )
             }
             val json = runCatching { JSONObject(raw) }.getOrNull() ?: throw AiError.InvalidResponse
+            if (json.optString("type") == "error") {
+                val message = json.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+                throw AiError.Api(message ?: "The AI provider returned an error.")
+            }
             val contentArr = json.optJSONArray("content") ?: throw AiError.InvalidResponse
 
             // Collect any tool_use blocks; if present, run them and loop with
@@ -665,6 +700,9 @@ class ChatService(
                     val text = block.optString("text").trim()
                     if (text.isNotEmpty()) return text
                 }
+            }
+            if (json.optString("stop_reason") == "max_tokens") {
+                throw AiError.Failure(AiErrorKind.TRUNCATED)
             }
             throw AiError.InvalidResponse
         }
@@ -720,7 +758,9 @@ class ChatService(
             }
             val raw = send(body)
             val json = runCatching { JSONObject(raw) }.getOrNull() ?: throw AiError.InvalidResponse
-            val candidate = json.optJSONArray("candidates")?.optJSONObject(0) ?: throw AiError.InvalidResponse
+            val errorMsg = json.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+            val candidate = json.optJSONArray("candidates")?.optJSONObject(0)
+                ?: throw if (errorMsg != null) AiError.Api(errorMsg) else AiError.InvalidResponse
             val content = candidate.optJSONObject("content") ?: throw AiError.InvalidResponse
             val parts = content.optJSONArray("parts") ?: throw AiError.InvalidResponse
 
@@ -728,6 +768,7 @@ class ChatService(
             val texts = StringBuilder()
             for (i in 0 until parts.length()) {
                 val part = parts.optJSONObject(i) ?: continue
+                if (part.optBoolean("thought", false)) continue
                 part.optJSONObject("functionCall")?.let { functionCalls.add(it) }
                 part.optString("text").takeIf { it.isNotEmpty() }?.let { texts.append(it) }
             }
@@ -740,11 +781,14 @@ class ChatService(
                     val resultStr = tools.execute(name, args).let { result ->
                         maxToolResultChars?.let { ToolResultLimiter.fit(result, it) } ?: result
                     }
-                    val resultObj = runCatching { JSONObject(resultStr) }.getOrNull() ?: JSONObject()
+                    val trimmed = resultStr.trim()
+                    val resultValue: Any = runCatching { JSONObject(trimmed) }.getOrNull()
+                        ?: runCatching { JSONArray(trimmed) }.getOrNull()
+                        ?: trimmed
                     responseParts.put(JSONObject().apply {
                         put("functionResponse", JSONObject().apply {
                             put("name", name)
-                            put("response", JSONObject().put("content", resultObj))
+                            put("response", JSONObject().put("content", resultValue))
                             call.optString("id").takeIf { it.isNotEmpty() }?.let { put("id", it) }
                         })
                     })
@@ -754,6 +798,9 @@ class ChatService(
             }
             val combined = texts.toString().trim()
             if (combined.isNotEmpty()) return combined
+            if (candidate.optString("finishReason") == "MAX_TOKENS") {
+                throw AiError.Failure(AiErrorKind.TRUNCATED)
+            }
             throw AiError.InvalidResponse
         }
         throw AiError.Api("Coach exceeded the tool-call round limit. Try rephrasing your question.")
@@ -819,5 +866,27 @@ class ChatService(
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private const val MAX_TOOL_ROUNDS = 6
+
+        private val NON_FALLBACKABLE_ERROR_KINDS = setOf(
+            AiErrorKind.OFFLINE,
+            AiErrorKind.IMAGE_CONVERSION,
+            AiErrorKind.INVALID_URL,
+            AiErrorKind.MODEL_TEXT_ONLY
+        )
+
+        private val GEMINI_KEY_ROTATION_ERRORS = setOf(
+            AiErrorKind.RATE_LIMIT,
+            AiErrorKind.DAILY_QUOTA,
+            AiErrorKind.QUOTA,
+            AiErrorKind.KEY_REJECTED,
+            AiErrorKind.OVERLOADED,
+            AiErrorKind.CREDITS
+        )
+
+        private fun isNonFallbackableError(err: Throwable): Boolean {
+            if (err is kotlinx.coroutines.CancellationException) return true
+            val kind = (err as? AiError)?.kind ?: return false
+            return kind in NON_FALLBACKABLE_ERROR_KINDS
+        }
     }
 }
