@@ -55,23 +55,131 @@ class AiQuotaTracker(
 
     fun quotaFor(model: String): ModelQuota? = QUOTAS[normalizeModelKey(model)]
 
-    fun canUse(model: String, estimatedTokens: Int = 0): Boolean = synchronized(lock) {
+    fun canUse(model: String, estimatedTokens: Int = 0): Boolean {
+        val (allowed, snapshot) = synchronized(lock) {
+            val now = clockMs()
+            val rolled = rollDayIfNeeded(now)
+            val key = normalizeModelKey(model)
+            val quota = QUOTAS[key] ?: return@synchronized true to rolled
+            val safeEstimate = estimatedTokens.coerceAtLeast(0)
+
+            if (key in dailyExhausted) return@synchronized false to rolled
+            val cooldown = cooldownUntilMs[key]
+            if (cooldown != null) {
+                if (now < cooldown) return@synchronized false to rolled
+                cooldownUntilMs.remove(key)
+            }
+
+            val usedToday = dailyCounts[key] ?: 0
+            if (quota.rpd != null && usedToday >= quota.rpd) return@synchronized false to rolled
+
+            val events = prunedEvents(key, now)
+            if (quota.rpm != null && events.size >= quota.rpm) return@synchronized false to rolled
+            if (quota.tpm != null) {
+                val usedTokens = events.sumOf { it.tokens }
+                if (safeEstimate > 0) {
+                    if (usedTokens + safeEstimate > quota.tpm) return@synchronized false to rolled
+                } else {
+                    if (usedTokens >= quota.tpm) return@synchronized false to rolled
+                }
+            }
+            true to rolled
+        }
+        snapshot?.let { persistence?.save(it) }
+        return allowed
+    }
+
+    fun recordUsage(model: String, tokens: Int = 0) {
+        val snapshot = synchronized(lock) {
+            val now = clockMs()
+            rollDayIfNeeded(now)
+            val key = normalizeModelKey(model)
+            val safeTokens = tokens.coerceAtLeast(0)
+
+            dailyCounts[key] = (dailyCounts[key] ?: 0) + 1
+            prunedEvents(key, now).addLast(UsageEvent(now, safeTokens))
+            snapshotDailyCounts()
+        }
+        persistence?.save(snapshot)
+    }
+
+    /**
+     * Marks a model temporarily unavailable after a server-side 429/quota response so subsequent
+     * requests walk directly to the next fallback until the cooldown or day resets.
+     */
+    fun markRateLimited(model: String, dailyExhausted: Boolean = false) {
+        val snapshot = synchronized(lock) {
+            val now = clockMs()
+            val rolled = rollDayIfNeeded(now)
+            val key = normalizeModelKey(model)
+            val quota = QUOTAS[key] ?: return@synchronized rolled
+            if (dailyExhausted && quota.rpd != null) {
+                this.dailyExhausted.add(key)
+                dailyCounts[key] = maxOf(dailyCounts[key] ?: 0, quota.rpd)
+                snapshotDailyCounts()
+            } else {
+                cooldownUntilMs[key] = now + MINUTE_WINDOW_MS
+                rolled
+            }
+        }
+        snapshot?.let { persistence?.save(it) }
+    }
+
+    fun usedToday(model: String): Int {
+        val (count, snapshot) = synchronized(lock) {
+            val rolled = rollDayIfNeeded(clockMs())
+            (dailyCounts[normalizeModelKey(model)] ?: 0) to rolled
+        }
+        snapshot?.let { persistence?.save(it) }
+        return count
+    }
+
+    fun remainingToday(model: String): Int? {
+        val (remaining, snapshot) = synchronized(lock) {
+            val rolled = rollDayIfNeeded(clockMs())
+            val key = normalizeModelKey(model)
+            val rpd = QUOTAS[key]?.rpd ?: return@synchronized null to rolled
+            if (key in dailyExhausted) return@synchronized 0 to rolled
+            (rpd - (dailyCounts[key] ?: 0)).coerceAtLeast(0) to rolled
+        }
+        snapshot?.let { persistence?.save(it) }
+        return remaining
+    }
+
+    fun orderedImageCandidates(
+        geminiKeyPresent: Boolean,
+        nvidiaKeyPresent: Boolean,
+        estimatedTokens: Int = 0
+    ): List<ModelChoice> {
+        val (candidates, snapshot) = synchronized(lock) {
+            val rolled = rollDayIfNeeded(clockMs())
+            val list = IMAGE_FALLBACK_CHAIN.filter { choice ->
+                val hasKey = when (choice.provider) {
+                    AIProvider.GEMINI -> geminiKeyPresent
+                    AIProvider.NVIDIA -> nvidiaKeyPresent
+                    else -> false
+                }
+                hasKey && canUseLocked(choice.model, estimatedTokens)
+            }
+            list to rolled
+        }
+        snapshot?.let { persistence?.save(it) }
+        return candidates
+    }
+
+    private fun canUseLocked(model: String, estimatedTokens: Int): Boolean {
         val now = clockMs()
-        rollDayIfNeeded(now)
         val key = normalizeModelKey(model)
         val quota = QUOTAS[key] ?: return true
         val safeEstimate = estimatedTokens.coerceAtLeast(0)
-
         if (key in dailyExhausted) return false
         val cooldown = cooldownUntilMs[key]
         if (cooldown != null) {
             if (now < cooldown) return false
             cooldownUntilMs.remove(key)
         }
-
         val usedToday = dailyCounts[key] ?: 0
         if (quota.rpd != null && usedToday >= quota.rpd) return false
-
         val events = prunedEvents(key, now)
         if (quota.rpm != null && events.size >= quota.rpm) return false
         if (quota.tpm != null) {
@@ -85,103 +193,54 @@ class AiQuotaTracker(
         return true
     }
 
-    fun recordUsage(model: String, tokens: Int = 0) = synchronized(lock) {
-        val now = clockMs()
-        rollDayIfNeeded(now)
-        val key = normalizeModelKey(model)
-        val safeTokens = tokens.coerceAtLeast(0)
-
-        dailyCounts[key] = (dailyCounts[key] ?: 0) + 1
-        prunedEvents(key, now).addLast(UsageEvent(now, safeTokens))
-        persistDailyCounts()
-    }
-
-    /**
-     * Marks a model temporarily unavailable after a server-side 429/quota response so subsequent
-     * requests walk directly to the next fallback until the cooldown or day resets.
-     */
-    fun markRateLimited(model: String, dailyExhausted: Boolean = false) = synchronized(lock) {
-        val now = clockMs()
-        rollDayIfNeeded(now)
-        val key = normalizeModelKey(model)
-        val quota = QUOTAS[key] ?: return
-        if (dailyExhausted && quota.rpd != null) {
-            this.dailyExhausted.add(key)
-            dailyCounts[key] = maxOf(dailyCounts[key] ?: 0, quota.rpd)
-            persistDailyCounts()
-        } else {
-            cooldownUntilMs[key] = now + MINUTE_WINDOW_MS
-        }
-    }
-
-    fun usedToday(model: String): Int = synchronized(lock) {
-        rollDayIfNeeded(clockMs())
-        dailyCounts[normalizeModelKey(model)] ?: 0
-    }
-
-    fun remainingToday(model: String): Int? = synchronized(lock) {
-        rollDayIfNeeded(clockMs())
-        val key = normalizeModelKey(model)
-        val rpd = QUOTAS[key]?.rpd ?: return null
-        if (key in dailyExhausted) return 0
-        (rpd - (dailyCounts[key] ?: 0)).coerceAtLeast(0)
-    }
-
-    fun orderedImageCandidates(
-        geminiKeyPresent: Boolean,
-        nvidiaKeyPresent: Boolean,
-        estimatedTokens: Int = 0
-    ): List<ModelChoice> = synchronized(lock) {
-        IMAGE_FALLBACK_CHAIN.filter { choice ->
-            val hasKey = when (choice.provider) {
-                AIProvider.GEMINI -> geminiKeyPresent
-                AIProvider.NVIDIA -> nvidiaKeyPresent
-                else -> false
-            }
-            hasKey && canUse(choice.model, estimatedTokens)
-        }
-    }
-
     fun selectBestImageModel(
         geminiKeyPresent: Boolean,
         nvidiaKeyPresent: Boolean,
         estimatedTokens: Int = 0
     ): ModelChoice? = orderedImageCandidates(geminiKeyPresent, nvidiaKeyPresent, estimatedTokens).firstOrNull()
 
-    fun quotaSummary(model: String): String = synchronized(lock) {
-        rollDayIfNeeded(clockMs())
-        val key = normalizeModelKey(model)
-        val quota = QUOTAS[key] ?: return UNLIMITED_LABEL
-        if (quota.isUnlimited) return UNLIMITED_LABEL
+    fun quotaSummary(model: String): String {
+        val (summary, snapshot) = synchronized(lock) {
+            val rolled = rollDayIfNeeded(clockMs())
+            val key = normalizeModelKey(model)
+            val quota = QUOTAS[key] ?: return@synchronized UNLIMITED_LABEL to rolled
+            if (quota.isUnlimited) return@synchronized UNLIMITED_LABEL to rolled
 
-        val parts = mutableListOf<String>()
-        quota.rpd?.let { rpd ->
-            val remaining = if (key in dailyExhausted) 0 else (rpd - (dailyCounts[key] ?: 0)).coerceAtLeast(0)
-            parts.add("$remaining/$rpd today")
+            val parts = mutableListOf<String>()
+            quota.rpd?.let { rpd ->
+                val remaining = if (key in dailyExhausted) 0 else (rpd - (dailyCounts[key] ?: 0)).coerceAtLeast(0)
+                parts.add("$remaining/$rpd today")
+            }
+            quota.rpm?.let { rpm ->
+                parts.add("$rpm RPM")
+            }
+            (if (parts.isEmpty()) UNLIMITED_LABEL else parts.joinToString(" · ")) to rolled
         }
-        quota.rpm?.let { rpm ->
-            parts.add("$rpm RPM")
-        }
-        return if (parts.isEmpty()) UNLIMITED_LABEL else parts.joinToString(" · ")
+        snapshot?.let { persistence?.save(it) }
+        return summary
     }
 
-    fun reset() = synchronized(lock) {
-        dailyCounts.clear()
-        dailyExhausted.clear()
-        recentEvents.clear()
-        cooldownUntilMs.clear()
-        trackedEpochDay = epochDay(clockMs())
-        persistDailyCounts()
+    fun reset() {
+        val snapshot = synchronized(lock) {
+            dailyCounts.clear()
+            dailyExhausted.clear()
+            recentEvents.clear()
+            cooldownUntilMs.clear()
+            trackedEpochDay = epochDay(clockMs())
+            snapshotDailyCounts()
+        }
+        persistence?.save(snapshot)
     }
 
-    private fun rollDayIfNeeded(nowMs: Long) {
+    private fun rollDayIfNeeded(nowMs: Long): DailyUsageSnapshot? {
         val currentDay = epochDay(nowMs)
         if (currentDay != trackedEpochDay) {
             trackedEpochDay = currentDay
             dailyCounts.clear()
             dailyExhausted.clear()
-            persistDailyCounts()
+            return snapshotDailyCounts()
         }
+        return null
     }
 
     private fun prunedEvents(key: String, nowMs: Long): ArrayDeque<UsageEvent> {
@@ -192,9 +251,8 @@ class AiQuotaTracker(
         return queue
     }
 
-    private fun persistDailyCounts() {
-        persistence?.save(DailyUsageSnapshot(trackedEpochDay, dailyCounts.toMap()))
-    }
+    private fun snapshotDailyCounts(): DailyUsageSnapshot =
+        DailyUsageSnapshot(trackedEpochDay, dailyCounts.toMap())
 
     private fun epochDay(nowMs: Long): Long =
         Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate().toEpochDay()
@@ -224,9 +282,9 @@ class AiQuotaTracker(
         )
 
         val IMAGE_FALLBACK_CHAIN: List<ModelChoice> = listOf(
-            ModelChoice(AIProvider.GEMINI, MODEL_GEMINI_HYDROGEN),
-            ModelChoice(AIProvider.GEMINI, MODEL_GEMINI_HELIUM),
             ModelChoice(AIProvider.GEMINI, MODEL_GEMINI_35_FLASH_LITE),
+            ModelChoice(AIProvider.GEMINI, MODEL_GEMINI_HELIUM),
+            ModelChoice(AIProvider.GEMINI, MODEL_GEMINI_HYDROGEN),
             ModelChoice(AIProvider.GEMINI, MODEL_GEMINI_31_FLASH_LITE),
             ModelChoice(AIProvider.NVIDIA, MODEL_NVIDIA_NEMOTRON_VL),
             ModelChoice(AIProvider.NVIDIA, MODEL_NVIDIA_LLAMA4_SCOUT)

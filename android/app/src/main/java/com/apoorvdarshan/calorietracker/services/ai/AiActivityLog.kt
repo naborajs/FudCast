@@ -84,7 +84,7 @@ class AiActivityLog(
         success: Boolean = true,
         errorNote: String? = null,
         timestampMs: Long = System.currentTimeMillis()
-    ) = synchronized(lock) {
+    ) {
         val entry = AiActivityEntry(
             timestampMs = timestampMs,
             task = task.name,
@@ -96,13 +96,18 @@ class AiActivityLog(
             success = success,
             errorNote = errorNote?.take(120)
         )
-        val next = (listOf(entry) + _entries.value).take(maxEntries)
-        _entries.value = next
+        val next = synchronized(lock) {
+            val updated = (listOf(entry) + _entries.value).take(maxEntries)
+            _entries.value = updated
+            updated
+        }
         persistence?.save(encodeEntries(next))
     }
 
-    fun clear() = synchronized(lock) {
-        _entries.value = emptyList()
+    fun clear() {
+        synchronized(lock) {
+            _entries.value = emptyList()
+        }
         persistence?.clear()
     }
 
