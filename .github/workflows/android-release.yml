@@ -58,6 +58,15 @@ jobs:
             echo "use_release_signing=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Run core unit tests
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest -PworkoutVectors=none \
+            --tests "com.apoorvdarshan.calorietracker.services.update.InAppApkUpdaterTest" \
+            --tests "com.apoorvdarshan.calorietracker.services.SecureHttpClientTest" \
+            --tests "com.apoorvdarshan.calorietracker.services.OpenFoodFactsServiceTest"
+
       - name: Build slim release APKs
         working-directory: android
         env:
