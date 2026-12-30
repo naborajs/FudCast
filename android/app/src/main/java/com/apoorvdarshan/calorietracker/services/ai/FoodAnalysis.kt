@@ -128,10 +128,10 @@ data class NutritionLabelAnalysis(
         val selectedOption = servingUnitOptions.firstOrNull()
         return FoodAnalysis(
             name = name,
-            calories = (caloriesPer100g * scale).toInt(),
-            protein = proteinPer100g * scale,
-            carbs = carbsPer100g * scale,
-            fat = fatPer100g * scale,
+            calories = PromptSafety.clampCalories((caloriesPer100g * scale).roundToInt()),
+            protein = PromptSafety.clampMacroGrams(proteinPer100g * scale),
+            carbs = PromptSafety.clampMacroGrams(carbsPer100g * scale),
+            fat = PromptSafety.clampMacroGrams(fatPer100g * scale),
             servingSizeGrams = toGrams,
             sugar = s(sugarPer100g),
             addedSugar = s(addedSugarPer100g),
@@ -276,24 +276,39 @@ internal object FoodJsonParser {
         }
         val name = json.optString("name").takeIf { it.isNotEmpty() } ?: throw AiError.InvalidResponse
         // Rejected when missing, as on iOS: filled in as 0, the meal would be logged as 0 kcal.
-        val calories = optDouble(json, "calories")?.toInt() ?: throw AiError.InvalidResponse
-        val protein = optDouble(json, "protein") ?: throw AiError.InvalidResponse
-        val carbs = optDouble(json, "carbs") ?: throw AiError.InvalidResponse
-        val fat = optDouble(json, "fat") ?: throw AiError.InvalidResponse
+        val calories = optDouble(json, "calories")?.roundToInt()?.let { PromptSafety.clampCalories(it) }
+            ?: throw AiError.InvalidResponse
+        val protein = optDouble(json, "protein")?.let { PromptSafety.clampMacroGrams(it) }
+            ?: throw AiError.InvalidResponse
+        val carbs = optDouble(json, "carbs")?.let { PromptSafety.clampMacroGrams(it) }
+            ?: throw AiError.InvalidResponse
+        val fat = optDouble(json, "fat")?.let { PromptSafety.clampMacroGrams(it) }
+            ?: throw AiError.InvalidResponse
         val responseServingSizeGrams = optDouble(json, "serving_size_grams")
         val servingSizeGrams = responseServingSizeGrams ?: 1.0
         val unitOptionsResult = parseServingUnitOptionsResult(extractedJson, responseServingSizeGrams)
-        val unitOptions = unitOptionsResult.options
-        val selectedOption = unitOptions.firstOrNull()
+        var unitOptions = unitOptionsResult.options
         fun optDouble(key: String): Double? =
             optDouble(json, key)
+        val rawIngredientCount = json.optJSONArray("ingredients")?.length() ?: 0
         // The breakdown is validated on the model's own numbers; USDA values replace them after.
         val estimates = parseIngredientEstimates(
             extractedJson,
             mealCalories = calories,
             mealGrams = responseServingSizeGrams
         )
+        val hasDroppedIngredients = rawIngredientCount > estimates.size
         var ingredients = estimates.map { it.ingredient }
+        // Zero-API-call local unit synthesizer when the AI omits unit_options on a single countable food.
+        var synthesizedLocally = false
+        if (unitOptions.isEmpty() && responseServingSizeGrams != null && responseServingSizeGrams > 0.0 && ingredients.isEmpty()) {
+            val localUnits = ServingUnitRepairPolicy.synthesizeLocalUnitOptions(name, servingSizeGrams)
+            if (localUnits.isNotEmpty()) {
+                unitOptions = localUnits
+                synthesizedLocally = true
+            }
+        }
+        val selectedOption = unitOptions.firstOrNull()
         var singleFood: ReferencePortion? = null
         var referenceNutrients = emptyMap<String, Double>()
         if (referenceFoods != null) {
@@ -372,10 +387,14 @@ internal object FoodJsonParser {
             servingSizeIsKnown = responseServingSizeGrams != null,
             aiAllergens = allergenIds(json.optJSONArray("allergens")),
             referenceFood = singleFood?.food?.description
-        ).withIngredientMacroTotals()
+        ).let { built ->
+            // Only replace the meal totals with the ingredient sum when every row parsed cleanly.
+            // If a malformed row was skipped, keep the valid rows AND preserve the AI's meal totals.
+            if (hasDroppedIngredients) built else built.withIngredientMacroTotals()
+        }
         return ParsedFoodResponse(
             analysis = analysis,
-            shouldRequestServingUnitFallback = unitOptionsResult.shouldRequestFallback
+            shouldRequestServingUnitFallback = if (synthesizedLocally) false else unitOptionsResult.shouldRequestFallback
         )
     }
 
@@ -398,7 +417,10 @@ internal object FoodJsonParser {
         val carbs: Double,
         val fat: Double,
         val allergenIds: List<String>,
-        val usda: String?
+        val usda: String?,
+        val quantity: Double?,
+        val unit: String?,
+        val gramsPerUnit: Double?
     )
 
     /**
@@ -442,24 +464,61 @@ internal object FoodJsonParser {
         if (array.isEmpty() || array.size > MAX_INGREDIENT_COUNT) return emptyList()
         val drafts = mutableListOf<IngredientDraft>()
         for (element in array) {
-            val item = element as? JsonObject ?: return emptyList()
+            val item = element as? JsonObject ?: continue
             val name = (item["name"] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.trim().orEmpty()
-            val calories = jsonNumber(item["calories"]) ?: return emptyList()
-            val protein = jsonNumber(item["protein"]) ?: return emptyList()
-            val carbs = jsonNumber(item["carbs"]) ?: return emptyList()
-            val fat = jsonNumber(item["fat"]) ?: return emptyList()
+            val calories = jsonNumber(item["calories"]) ?: continue
+            val protein = jsonNumber(item["protein"]) ?: continue
+            val carbs = jsonNumber(item["carbs"]) ?: continue
+            val fat = jsonNumber(item["fat"]) ?: continue
             if (name.isEmpty() || listOf(calories, protein, carbs, fat).any { it < 0 || it > MAX_INGREDIENT_VALUE }) {
-                return emptyList()
+                continue
             }
+            val rawQuantity = jsonNumber(item["quantity"])?.takeIf { it > 0 && it <= MAX_INGREDIENT_VALUE }
+            val rawUnit = (item["unit"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            val rawGramsPerUnit = jsonNumber(item["grams_per_unit"] ?: item["gramsPerUnit"])
+                ?.takeIf { it > 0 && it <= MAX_INGREDIENT_VALUE }
+
             val listedGrams = jsonNumber(item["grams"])
-            // 0 is the prompt's placeholder for an unknown weight; a negative weight is malformed.
-            if (listedGrams != null && (listedGrams < 0 || listedGrams > MAX_INGREDIENT_VALUE)) return emptyList()
-            val grams = listedGrams?.takeIf { it > 0 }
+            // 0 is the prompt's placeholder for an unknown weight; a negative/huge weight is skipped.
+            if (listedGrams != null && (listedGrams < 0 || listedGrams > MAX_INGREDIENT_VALUE)) continue
+            val derivedFromUnit = if (rawQuantity != null && rawGramsPerUnit != null) rawQuantity * rawGramsPerUnit else null
+            val grams = listedGrams?.takeIf { it > 0 } ?: derivedFromUnit?.takeIf { it > 0 && it <= MAX_INGREDIENT_VALUE }
             // Without a weight or calories there is nothing to estimate the weight from.
-            if (grams == null && calories <= 0) return emptyList()
+            if (grams == null && calories <= 0) continue
+
+            val cleanUnit = rawUnit?.takeUnless { it.lowercase(java.util.Locale.US) in setOf("g", "gm", "gms", "gram", "grams") }
+            val resolvedGramsPerUnit = when {
+                cleanUnit == null -> null
+                rawGramsPerUnit != null -> rawGramsPerUnit
+                rawQuantity != null && grams != null -> grams / rawQuantity
+                else -> null
+            }
+            val resolvedQty = when {
+                cleanUnit == null -> null
+                rawQuantity != null -> rawQuantity
+                resolvedGramsPerUnit != null && grams != null -> grams / resolvedGramsPerUnit
+                else -> null
+            }
+
             val usda = (item["usda"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            drafts.add(IngredientDraft(name, grams, calories, protein, carbs, fat, allergenIds(item["allergens"] as? JsonArray), usda))
+            drafts.add(
+                IngredientDraft(
+                    name = name,
+                    grams = grams,
+                    calories = calories,
+                    protein = protein,
+                    carbs = carbs,
+                    fat = fat,
+                    allergenIds = allergenIds(item["allergens"] as? JsonArray),
+                    usda = usda,
+                    quantity = resolvedQty,
+                    unit = cleanUnit,
+                    gramsPerUnit = resolvedGramsPerUnit
+                )
+            )
         }
+        if (drafts.isEmpty()) return emptyList()
 
         var gramsPerMissingCalorie = 0.0
         val missingCalories = drafts.filter { it.grams == null }.sumOf { it.calories }
@@ -475,15 +534,29 @@ internal object FoodJsonParser {
         }
 
         val ingredients = drafts.map { draft ->
+            val finalGrams = draft.grams ?: (round(draft.calories * gramsPerMissingCalorie * 10) / 10)
+            val fallbackUnit = if (draft.unit == null) {
+                ServingUnitRepairPolicy.synthesizeIngredientUnit(draft.name, finalGrams)
+            } else null
+            val unit = draft.unit ?: fallbackUnit?.unit
+            val gramsPerUnit = draft.gramsPerUnit ?: fallbackUnit?.gramsPerUnit
+            val quantity = draft.quantity ?: fallbackUnit?.quantityFor(finalGrams)
+            val servingLabel = if (unit != null && quantity != null && gramsPerUnit != null) {
+                MealIngredient.formatUnitLabel(quantity, unit)
+            } else null
             IngredientEstimate(
                 ingredient = MealIngredient(
                     name = draft.name,
-                    grams = draft.grams ?: (round(draft.calories * gramsPerMissingCalorie * 10) / 10),
+                    grams = finalGrams,
                     calories = draft.calories.roundToInt(),
                     protein = draft.protein,
                     carbs = draft.carbs,
                     fat = draft.fat,
-                    aiAllergens = draft.allergenIds
+                    aiAllergens = draft.allergenIds,
+                    quantity = quantity,
+                    unit = unit,
+                    gramsPerUnit = gramsPerUnit,
+                    servingLabel = servingLabel
                 ),
                 usda = draft.usda,
                 listedGrams = draft.grams,
@@ -593,17 +666,18 @@ internal object FoodJsonParser {
 
         val seen = mutableSetOf<String>()
         val options = mutableListOf<ServingUnitOption>()
+        var hadInvalid = false
         for (element in optionsArray) {
             val option = parseServingUnitOption(element, servingSizeGrams)
-                ?: return ServingUnitOptionsParseResult(
-                    options = emptyList(),
-                    shouldRequestFallback = true
-                )
+            if (option == null) {
+                hadInvalid = true
+                continue
+            }
             if (seen.add(option.id)) options.add(option)
         }
         return ServingUnitOptionsParseResult(
             options = options.take(4),
-            shouldRequestFallback = false
+            shouldRequestFallback = hadInvalid && options.isEmpty()
         )
     }
 
