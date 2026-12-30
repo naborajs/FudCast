@@ -1,5 +1,7 @@
 package com.apoorvdarshan.calorietracker.models
 
+import java.util.Locale
+
 /** Meal-level micro stretch used when ingredients change but micros are not per-ingredient. */
 object MealMicronutrientStretch {
     fun factor(oldGrams: Double, newGrams: Double): Double? {
@@ -127,20 +129,77 @@ fun FoodEntry.withMicros(snapshot: MealMicronutrientSnapshot): FoodEntry = copy(
     omega3 = snapshot.omega3
 )
 
-/** Review/Edit Food ingredient edits reset meal scale to 1.0, so micros must be rewritten. */
+/** Review/Edit Food ingredient edits rewrite micros and preserve compatible unit metadata. */
 fun FoodEntry.applyingIngredientChanges(displayedIngredients: List<MealIngredient>): FoodEntry {
     val totals = displayedIngredients.totals()
+    val newGrams = if (displayedIngredients.isEmpty()) {
+        null
+    } else {
+        totals.grams.takeIf { it > 0 } ?: servingSizeGrams
+    }
+    val oldGrams = if (ingredients.isEmpty()) {
+        servingSizeGrams?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+    } else {
+        ingredients.totals().grams
+    }
     val stretched = MealMicronutrientSnapshot.from(this)
-        .stretched(ingredients.totals().grams, totals.grams)
+        .stretched(oldGrams, totals.grams)
+
+    val singleCountIngredient = displayedIngredients.singleOrNull()?.takeIf { it.hasCountUnit }
+    val nextUnitOptions: List<ServingUnitOption>
+    val nextSelectedUnit: String?
+    val nextSelectedQuantity: Double?
+    when {
+        displayedIngredients.isEmpty() -> {
+            nextUnitOptions = emptyList()
+            nextSelectedUnit = null
+            nextSelectedQuantity = null
+        }
+        singleCountIngredient != null -> {
+            val opt = ServingUnitOption(
+                unit = singleCountIngredient.unit!!,
+                gramsPerUnit = singleCountIngredient.gramsPerUnit!!,
+                quantity = singleCountIngredient.effectiveQuantity
+            )
+            nextUnitOptions = listOf(opt)
+            nextSelectedUnit = opt.unit
+            nextSelectedQuantity = opt.quantity
+        }
+        servingUnitOptions.isNotEmpty() -> {
+            val keptOptions = servingUnitOptions.filter { it.isValid && !it.isGramUnit }
+            val activeUnit = selectedServingUnit?.takeIf { sel ->
+                keptOptions.any { it.id == sel.trim().lowercase(Locale.US) }
+            } ?: keptOptions.firstOrNull()?.unit
+            val activeOpt = activeUnit?.let { unit ->
+                keptOptions.firstOrNull { it.id == unit.trim().lowercase(Locale.US) }
+            }
+            val updatedQty = when {
+                activeOpt == null -> selectedServingQuantity
+                activeOpt.normalizedUnit in setOf("meal", "serving", "plate", "bowl") ->
+                    selectedServingQuantity?.takeIf { it > 0.0 } ?: 1.0
+                newGrams != null && activeOpt.gramsPerUnit > 0.0 -> newGrams / activeOpt.gramsPerUnit
+                else -> selectedServingQuantity
+            }
+            nextUnitOptions = keptOptions
+            nextSelectedUnit = activeUnit
+            nextSelectedQuantity = updatedQty
+        }
+        else -> {
+            nextUnitOptions = emptyList()
+            nextSelectedUnit = selectedServingUnit
+            nextSelectedQuantity = selectedServingQuantity
+        }
+    }
+
     return withMicros(stretched).copy(
         calories = totals.calories,
         protein = totals.protein,
         carbs = totals.carbs,
         fat = totals.fat,
-        servingSizeGrams = totals.grams.takeIf { it > 0 } ?: servingSizeGrams,
-        servingUnitOptions = emptyList(),
-        selectedServingUnit = null,
-        selectedServingQuantity = null,
+        servingSizeGrams = newGrams,
+        servingUnitOptions = nextUnitOptions,
+        selectedServingUnit = nextSelectedUnit,
+        selectedServingQuantity = nextSelectedQuantity,
         ingredients = displayedIngredients
     )
 }
