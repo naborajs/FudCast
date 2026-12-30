@@ -65,7 +65,9 @@ object ReportVerification {
             appendLine("- Calories: ${entry.calories} kcal | P: ${entry.protein.roundToInt()}g | C: ${entry.carbs.roundToInt()}g | F: ${entry.fat.roundToInt()}g")
             appendLine("- Serving grams: ${entry.servingSizeGrams?.roundToInt() ?: "unknown"}")
             appendLine("- Ingredients: $ingSummary")
-            entry.customNote?.takeIf { it.isNotBlank() }?.let { appendLine("- User note: $it") }
+            entry.customNote?.takeIf { it.isNotBlank() }?.let {
+                appendLine("- User note: ${PromptSafety.wrapUntrustedData("user_note", PromptSafety.sanitizeMealNote(it))}")
+            }
             appendLine()
             appendLine("Check strictly for:")
             appendLine("1. Cooking method errors (boiled/steamed vs tawa vs shallow pan-fried/bhaja vs deep-fried beguni/luchi/pakora).")
