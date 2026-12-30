@@ -3,7 +3,7 @@ package com.apoorvdarshan.calorietracker.services.speech
 import com.apoorvdarshan.calorietracker.data.KeyStore
 import com.apoorvdarshan.calorietracker.data.PreferencesStore
 import com.apoorvdarshan.calorietracker.models.SpeechProvider
-import com.apoorvdarshan.calorietracker.services.ai.FoodAnalysisService
+import com.apoorvdarshan.calorietracker.services.SecureHttpClient
 import com.apoorvdarshan.calorietracker.services.hosted.AiAccessMode
 import com.apoorvdarshan.calorietracker.services.hosted.HostedAiAccess
 import com.apoorvdarshan.calorietracker.services.ondevice.LocalWhisperRuntime
@@ -11,6 +11,7 @@ import com.apoorvdarshan.calorietracker.services.ondevice.LocalSpeechRuntime
 import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Routes a single-shot recording to the selected local or remote STT provider.
@@ -20,7 +21,7 @@ import java.io.File
 class SpeechService(
     private val prefs: PreferencesStore,
     private val keyStore: KeyStore,
-    private val okHttp: OkHttpClient = FoodAnalysisService.defaultClient,
+    private val okHttp: OkHttpClient = defaultClient,
     private val localWhisper: LocalWhisperRuntime? = null,
     private val hosted: HostedAiAccess? = null,
     private val localSpeech: LocalSpeechRuntime? = null
@@ -138,7 +139,7 @@ class SpeechService(
                 languageCode = languageCode
             )
             SpeechProvider.NATIVE ->
-                error("NATIVE speech should use NativeSpeechRecognizer, not a recorded audio file.")
+                throw SttApiError.Api("Native speech should use NativeSpeechRecognizer, not a recorded audio file.")
         }
     }
 
@@ -151,6 +152,15 @@ class SpeechService(
     }
 
     companion object {
+        internal val defaultClient: OkHttpClient by lazy {
+            SecureHttpClient.builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
+                .callTimeout(90, TimeUnit.SECONDS)
+                .build()
+        }
+
         /**
          * Hosted transcription needs a plan. Someone in hosted mode without one (on the free
          * scans) keeps their own speech provider when it is set up; with none, the request

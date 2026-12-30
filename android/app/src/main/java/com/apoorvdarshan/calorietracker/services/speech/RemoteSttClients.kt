@@ -2,6 +2,7 @@ package com.apoorvdarshan.calorietracker.services.speech
 
 import android.content.Context
 import com.apoorvdarshan.calorietracker.R
+import com.apoorvdarshan.calorietracker.services.ai.awaitBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -16,13 +17,17 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -149,15 +154,15 @@ object GeminiAudioClient {
             ?.takeIf { it.isNotBlank() }
             ?.let { return@runCatching it }
 
-        json["outputs"]?.jsonArray?.firstNotNullOfOrNull { output ->
+        json["outputs"]?.jsonArray?.mapNotNull { output ->
             output.jsonObject["text"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
-        }?.let { return@runCatching it }
+        }?.takeIf { it.isNotEmpty() }?.joinToString(" ")?.let { return@runCatching it }
 
-        json["steps"]?.jsonArray?.firstNotNullOfOrNull { step ->
-            step.jsonObject["content"]?.jsonArray?.firstNotNullOfOrNull { content ->
+        json["steps"]?.jsonArray?.flatMap { step ->
+            step.jsonObject["content"]?.jsonArray.orEmpty().mapNotNull { content ->
                 content.jsonObject["text"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
             }
-        }
+        }?.takeIf { it.isNotEmpty() }?.joinToString(" ")
     }.getOrNull()
 
     private data class UploadedFile(val uri: String, val name: String)
@@ -178,20 +183,24 @@ object GeminiAudioClient {
             .build()
 
         val uploadUrl = try {
-            client.newCall(startRequest).execute().use { response ->
-                val responseBody = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw SttApiError.Api("STT HTTP ${response.code}: ${responseBody.take(200)}", response.code)
-                }
-                response.header("X-Goog-Upload-URL")
-                    ?: throw SttApiError.Api("Gemini upload URL was missing from the response.")
+            val response = client.newCall(startRequest).awaitBody()
+            if (!response.isSuccessful) {
+                throw SttApiError.Api("STT HTTP ${response.code}: ${response.body.take(200)}", response.code)
             }
+            response.header("X-Goog-Upload-URL")
+                ?: throw SttApiError.Api("Gemini upload URL was missing from the response.")
         } catch (io: IOException) {
             throw SttApiError.Network(io)
         }
+        val parsedUploadUrl = uploadUrl.toHttpUrlOrNull()
+            ?: throw SttApiError.Api("Gemini upload URL was invalid.")
+        val uploadHost = parsedUploadUrl.host.lowercase()
+        if (parsedUploadUrl.scheme != "https" || (uploadHost != "googleapis.com" && !uploadHost.endsWith(".googleapis.com"))) {
+            throw SttApiError.Api("Gemini upload URL was not a valid Google HTTPS endpoint.")
+        }
 
         val uploadRequest = Request.Builder()
-            .url(uploadUrl)
+            .url(parsedUploadUrl)
             .addHeader("Content-Length", audio.length().toString())
             .addHeader("X-Goog-Upload-Offset", "0")
             .addHeader("X-Goog-Upload-Command", "upload, finalize")
@@ -210,11 +219,15 @@ object GeminiAudioClient {
             .addHeader("X-goog-api-key", apiKey)
             .delete()
             .build()
-        try {
-            client.newCall(request).execute().close()
-        } catch (_: IOException) {
-            // Files auto-expire, so cleanup failure must not hide the transcript result.
-        }
+        client.newCall(request).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                // Files auto-expire, so cleanup failure must not hide the transcript result.
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.close()
+            }
+        })
     }
 }
 
@@ -322,9 +335,11 @@ object AssemblyAIClient {
 
 private suspend fun runRequest(client: OkHttpClient, req: Request): String {
     val body = runRequestRaw(client, req)
-    return runCatching {
-        JSONObject(body).optString("text").takeIf { it.isNotEmpty() }
-    }.getOrNull() ?: throw SttApiError.InvalidResponse
+    val json = runCatching { JSONObject(body) }.getOrNull() ?: throw SttApiError.InvalidResponse
+    if (!json.has("text") || json.isNull("text")) throw SttApiError.InvalidResponse
+    val text = json.optString("text")
+    if (text.isBlank()) throw SttApiError.EmptyTranscript
+    return text
 }
 
 private fun File.mimeType(): String = when (extension.lowercase()) {
@@ -334,13 +349,11 @@ private fun File.mimeType(): String = when (extension.lowercase()) {
     else -> "audio/mp4"
 }
 
-private suspend fun runRequestRaw(client: OkHttpClient, req: Request): String = withContext(Dispatchers.IO) {
-    try {
-        client.newCall(req).execute().use { resp ->
-            val str = resp.body?.string().orEmpty()
-            if (!resp.isSuccessful) throw SttApiError.Api("STT HTTP ${resp.code}: ${str.take(200)}", resp.code)
-            str
-        }
+private suspend fun runRequestRaw(client: OkHttpClient, req: Request): String {
+    return try {
+        val resp = client.newCall(req).awaitBody()
+        if (!resp.isSuccessful) throw SttApiError.Api("STT HTTP ${resp.code}: ${resp.body.take(200)}", resp.code)
+        resp.body
     } catch (io: IOException) {
         throw SttApiError.Network(io)
     }

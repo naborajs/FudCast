@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Looper
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
@@ -12,11 +13,11 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** Records 16 kHz mono PCM WAV, accepted by both local Whisper and every remote STT route. */
 class AudioRecorder(private val context: Context) {
-    private var recorder: AudioRecord? = null
-    private var writer: Thread? = null
-    private var output: File? = null
-    private var recording: AtomicBoolean? = null
-    private var writerFailed: AtomicBoolean? = null
+    @Volatile private var recorder: AudioRecord? = null
+    @Volatile private var writer: Thread? = null
+    @Volatile private var output: File? = null
+    @Volatile private var recording: AtomicBoolean? = null
+    @Volatile private var writerFailed: AtomicBoolean? = null
     private val discardFiles = ConcurrentHashMap.newKeySet<File>()
 
     fun start(): File? = runCatching {
@@ -57,29 +58,45 @@ class AudioRecorder(private val context: Context) {
     /** Stop + release. Returns a complete WAV file or null on failure. */
     fun stop(): File? {
         val audioRecord = recorder ?: return null
-        recording?.set(false)
-        runCatching { audioRecord.stop() }
+        val activeRecording = recording
         val activeWriter = writer
-        runCatching { activeWriter?.join(2_000) }
         val file = output
+        val failedFlag = writerFailed
+        clearSession()
+        activeRecording?.set(false)
+        runCatching { audioRecord.stop() }
+        val onMain = isMainThread()
+        val joinMs = if (onMain) MAIN_THREAD_STOP_JOIN_MS else WRITER_JOIN_MS
+        runCatching { activeWriter?.join(joinMs) }
         if (activeWriter?.isAlive == true) {
             file?.let(discardFiles::add)
+            if (onMain) {
+                Thread({
+                    activeWriter.interrupt()
+                    runCatching { activeWriter.join(WRITER_INTERRUPT_JOIN_MS) }
+                    if (!activeWriter.isAlive) {
+                        file?.let {
+                            discardFiles.remove(it)
+                            it.delete()
+                        }
+                    }
+                }, "fudai-wav-stop-cleanup").apply { isDaemon = true }.start()
+                return null
+            }
             activeWriter.interrupt()
-            runCatching { activeWriter.join(250) }
+            runCatching { activeWriter.join(WRITER_INTERRUPT_JOIN_MS) }
             if (!activeWriter.isAlive) {
                 file?.let {
                     discardFiles.remove(it)
                     it.delete()
                 }
             }
-            clearSession()
             return null
         }
         // The writer owns AudioRecord.release(), guaranteeing native reads and file writes have
         // ended before the WAV header is patched. A missing writer means start failed early.
         if (activeWriter == null) runCatching { audioRecord.release() }
-        val failed = writerFailed?.get() == true
-        clearSession()
+        val failed = failedFlag?.get() == true
         if (failed || file == null || file.length() <= WAV_HEADER_BYTES) {
             file?.delete()
             return null
@@ -94,28 +111,39 @@ class AudioRecorder(private val context: Context) {
     }
 
     fun cancel() {
-        recording?.set(false)
+        val activeRecording = recording
         val audioRecord = recorder
         val activeWriter = writer
         val file = output
+        clearSession()
+        activeRecording?.set(false)
         file?.let(discardFiles::add)
-        audioRecord?.let { activeRecorder ->
-            runCatching { activeRecorder.stop() }
-        }
-        runCatching { activeWriter?.join(2_000) }
-        if (activeWriter?.isAlive == true) {
-            activeWriter.interrupt()
-            runCatching { activeWriter.join(250) }
-        }
-        if (activeWriter == null) runCatching { audioRecord?.release() }
-        if (activeWriter?.isAlive != true) {
-            file?.let {
-                discardFiles.remove(it)
-                it.delete()
+        val cleanup = {
+            audioRecord?.let { activeRecorder ->
+                runCatching { activeRecorder.stop() }
+            }
+            runCatching { activeWriter?.join(WRITER_JOIN_MS) }
+            if (activeWriter?.isAlive == true) {
+                activeWriter.interrupt()
+                runCatching { activeWriter.join(WRITER_INTERRUPT_JOIN_MS) }
+            }
+            if (activeWriter == null) runCatching { audioRecord?.release() }
+            if (activeWriter?.isAlive != true) {
+                file?.let {
+                    discardFiles.remove(it)
+                    it.delete()
+                }
             }
         }
-        clearSession()
+        if (isMainThread() && (audioRecord != null || activeWriter != null)) {
+            Thread(cleanup, "fudai-wav-cancel").apply { isDaemon = true }.start()
+        } else {
+            cleanup()
+        }
     }
+
+    private fun isMainThread(): Boolean =
+        runCatching { Looper.myLooper() == Looper.getMainLooper() }.getOrDefault(false)
 
     private fun writePcm(
         audioRecord: AudioRecord,
@@ -195,5 +223,8 @@ class AudioRecorder(private val context: Context) {
         const val BITS_PER_SAMPLE = 16
         const val BYTES_PER_SAMPLE = BITS_PER_SAMPLE / 8
         const val WAV_HEADER_BYTES = 44
+        const val WRITER_JOIN_MS = 2_000L
+        const val WRITER_INTERRUPT_JOIN_MS = 250L
+        const val MAIN_THREAD_STOP_JOIN_MS = 150L
     }
 }

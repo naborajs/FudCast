@@ -5,14 +5,18 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.content.ContextCompat
 import com.apoorvdarshan.calorietracker.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withContext
 
 sealed class SttEvent {
     data class Partial(val text: String) : SttEvent()
@@ -51,7 +55,16 @@ class NativeSpeechRecognizer(private val context: Context) {
                 PackageManager.PERMISSION_GRANTED
 
     fun listen(locale: String? = null, preferOffline: Boolean = true): Flow<SttEvent> = callbackFlow {
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        var recognizer: SpeechRecognizer? = null
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            if (!locale.isNullOrBlank()) {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+            }
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
         val listener = object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) { trySend(SttEvent.Ready) }
             override fun onBeginningOfSpeech() {}
@@ -73,23 +86,33 @@ class NativeSpeechRecognizer(private val context: Context) {
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         }
-        recognizer.setRecognitionListener(listener)
 
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            if (!locale.isNullOrBlank()) {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale)
+        withContext(Dispatchers.Main.immediate) {
+            val instance = SpeechRecognizer.createSpeechRecognizer(context)
+            try {
+                instance.setRecognitionListener(listener)
+                instance.startListening(intent)
+                recognizer = instance
+            } catch (error: Throwable) {
+                runCatching { instance.destroy() }
+                throw error
             }
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
-        recognizer.startListening(intent)
 
         awaitClose {
-            runCatching { recognizer.stopListening() }
-            runCatching { recognizer.cancel() }
-            runCatching { recognizer.destroy() }
+            val instance = recognizer ?: return@awaitClose
+            recognizer = null
+            val release = {
+                runCatching { instance.stopListening() }
+                runCatching { instance.cancel() }
+                runCatching { instance.destroy() }
+                Unit
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                release()
+            } else {
+                Handler(Looper.getMainLooper()).post(release)
+            }
         }
     }
 
