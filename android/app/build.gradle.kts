@@ -98,8 +98,8 @@ android {
         applicationId = "com.naborajs.fudcast"
         minSdk = 26
         targetSdk = 36
-        versionCode = 64
-        versionName = "1.5.2"
+        versionCode = 65
+        versionName = "1.6.0"
         // Release uses localized @string/app_name; debug also shows cleanly as "FudCast".
         manifestPlaceholders["launcherAppName"] = "@string/app_name"
 
@@ -192,6 +192,19 @@ android {
                 include("arm64-v8a", "armeabi-v7a")
                 isUniversalApk = false
             }
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Exclude unused 32-bit native libraries (saves ~22.3 MB in armeabi-v7a APKs);
+            // arm64-v8a and x86_64 remain completely untouched.
+            excludes += listOf(
+                "lib/armeabi-v7a/libsherpa-onnx-jni.so",
+                "lib/armeabi-v7a/libLiteRt.so",
+                "lib/armeabi-v7a/libLiteRtClGlAccelerator.so",
+                "lib/armeabi-v7a/liblitert_jni.so"
+            )
         }
     }
 
