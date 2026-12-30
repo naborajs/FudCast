@@ -6,8 +6,9 @@ import java.io.ByteArrayOutputStream
 
 /** Prepares food photos for vision requests without changing the locally stored original. */
 internal object FoodImagePreprocessor {
-    private const val MAX_DIMENSION = 1_600
-    private const val JPEG_QUALITY = 80
+    const val MAX_DIMENSION = 1_024
+    const val HIGH_DETAIL_MAX_DIMENSION = 1_280
+    private const val JPEG_QUALITY = 75
 
     /**
      * Always returns a freshly encoded JPEG, because every provider client labels uploads
@@ -15,8 +16,8 @@ internal object FoodImagePreprocessor {
      * decode) fails with [AiError.ImageConversionFailed] instead of being uploaded as-is —
      * mislabeled raw bytes made Gemini stall until the request timeout.
      */
-    fun prepareForUpload(bytes: ByteArray): ByteArray {
-        val bitmap = runCatching { FoodImageDecoder.decode(bytes, MAX_DIMENSION) }.getOrNull()
+    fun prepareForUpload(bytes: ByteArray, maxDimension: Int = MAX_DIMENSION): ByteArray {
+        val bitmap = runCatching { FoodImageDecoder.decode(bytes, maxDimension) }.getOrNull()
             ?: throw AiError.ImageConversionFailed
         try {
             return ByteArrayOutputStream().use { output ->

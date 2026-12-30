@@ -78,8 +78,8 @@ import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The quality the earlier low-latency capture mode used; MAXIMIZE_QUALITY alone writes 100. */
-private const val PHOTO_JPEG_QUALITY = 95
+/** Balanced JPEG quality for fast capture; preprocessor further resizes before upload. */
+private const val PHOTO_JPEG_QUALITY = 85
 
 /** Barcodes the food camera's auto-detect accepts: the ones printed on packaged food. */
 private val PRODUCT_BARCODE_FORMATS = setOf(
@@ -182,10 +182,10 @@ fun InAppCameraCaptureDialog(
             val preview = previewBuilder.build().also {
                 it.surfaceProvider = previewView.surfaceProvider
             }
-            // MAXIMIZE_QUALITY makes CameraX wait for autofocus (up to 1 s) before the shot;
-            // MINIMIZE_LATENCY fired at once, so a close-up taken mid-scan came out soft.
+            // MINIMIZE_LATENCY keeps snapping responsive while focus.prepareForCapture()
+            // handles tap/close-up focus ahead of the shutter call.
             val capture = ImageCapture.Builder()
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setJpegQuality(PHOTO_JPEG_QUALITY)
                 .build()
 
