@@ -9,10 +9,13 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.apoorvdarshan.calorietracker.services.SecureHttpClient
+import com.apoorvdarshan.calorietracker.services.ai.await
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,7 +90,12 @@ object ApkArchiveValidator {
         }
         val installedNorm = installedCertDigests.map { it.lowercase(Locale.ROOT) }.filter { it.isNotBlank() }.toSet()
         val archiveNorm = archiveCertDigests.map { it.lowercase(Locale.ROOT) }.filter { it.isNotBlank() }.toSet()
-        if (installedNorm.isNotEmpty() && archiveNorm.isNotEmpty() && installedNorm.intersect(archiveNorm).isEmpty()) {
+        if (archiveNorm.isEmpty()) {
+            return ApkValidationResult.Invalid(
+                "Downloaded APK is missing a valid signing certificate. Please retry or download v$targetVersion from GitHub."
+            )
+        }
+        if (installedNorm.isNotEmpty() && installedNorm.intersect(archiveNorm).isEmpty()) {
             return ApkValidationResult.SignatureMismatch(
                 "This update uses a different signing key than your installed build. Back up your diary first, uninstall this older build once, then install v$targetVersion from GitHub — future updates will install smoothly in-place."
             )
@@ -116,6 +124,8 @@ object InAppApkUpdater {
 
     private val _bannerDismissRevision = MutableStateFlow(0)
     val bannerDismissRevision: StateFlow<Int> = _bannerDismissRevision.asStateFlow()
+
+    private val activeJobLock = Any()
 
     @Volatile
     private var downloadJob: Job? = null
@@ -147,6 +157,7 @@ object InAppApkUpdater {
     fun setAvailable(context: Context, info: AndroidUpdateState.Available?) {
         _available.value = info
         if (info == null) {
+            cancelDownload()
             _state.value = InAppUpdateState.Idle
             cleanupOldApks(context)
         }
@@ -198,9 +209,17 @@ object InAppApkUpdater {
         }
     }
 
+    private fun isCurrentJob(job: Job?): Boolean = synchronized(activeJobLock) {
+        job != null && downloadJob === job && job.isActive
+    }
+
     fun cancelDownload() {
-        downloadJob?.cancel()
-        downloadJob = null
+        val job = synchronized(activeJobLock) {
+            val current = downloadJob
+            downloadJob = null
+            current
+        }
+        job?.cancel()
         if (_state.value is InAppUpdateState.Downloading) {
             _state.value = InAppUpdateState.Idle
         }
@@ -216,72 +235,100 @@ object InAppApkUpdater {
         val githubUrl = info.releasePageUrl.takeIf { it.startsWith("https://") }
             ?: AndroidUpdateChecker.GITHUB_RELEASES_PAGE_URL
 
-        // If already downloaded cleanly for this version, validate again before installing.
-        val existing = _state.value
-        if (existing is InAppUpdateState.ReadyToInstall && existing.version == info.latest && existing.apkFile.exists()) {
-            validateAndTriggerInstall(appCtx, info.latest, existing.apkFile, githubUrl)
-            return
-        }
-        if (existing is InAppUpdateState.NeedsPermission && existing.version == info.latest && existing.apkFile.exists()) {
-            validateAndTriggerInstall(appCtx, info.latest, existing.apkFile, githubUrl)
-            return
-        }
-        if (existing is InAppUpdateState.Downloading) return
+        val newJob = synchronized(activeJobLock) {
+            if (downloadJob?.isActive == true || _state.value is InAppUpdateState.Downloading) return
 
-        if (!isTrustedReleaseUrl(apkUrl)) {
-            _state.value = InAppUpdateState.Failed(
-                version = info.latest,
-                message = "No direct APK asset found for this device.",
-                githubUrl = githubUrl
-            )
-            return
-        }
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                val thisJob = coroutineContext[Job]
+                try {
+                    // If already downloaded cleanly for this version, validate again off the main thread.
+                    val existing = _state.value
+                    if (existing is InAppUpdateState.ReadyToInstall && existing.version == info.latest && existing.apkFile.exists()) {
+                        validateAndTriggerInstall(appCtx, info.latest, existing.apkFile, githubUrl, thisJob)
+                        return@launch
+                    }
+                    if (existing is InAppUpdateState.NeedsPermission && existing.version == info.latest && existing.apkFile.exists()) {
+                        validateAndTriggerInstall(appCtx, info.latest, existing.apkFile, githubUrl, thisJob)
+                        return@launch
+                    }
 
-        val targetFile = apkFileForVersion(appCtx, info.latest)
-        if (targetFile.exists() && targetFile.length() > 1024L * 1024L) {
-            val cachedValidation = validateDownloadedApk(appCtx, info.latest, targetFile)
-            when (cachedValidation) {
-                is ApkValidationResult.Valid -> {
-                    triggerInstallOrRequestPermission(appCtx, info.latest, targetFile, githubUrl)
-                    return
-                }
-                is ApkValidationResult.SignatureMismatch -> {
-                    _state.value = InAppUpdateState.SignatureMismatch(info.latest, cachedValidation.reason, githubUrl)
-                    return
-                }
-                is ApkValidationResult.Invalid -> {
-                    // Delete corrupt or stale cached APK and fall through to a clean re-download.
-                    runCatching { targetFile.delete() }
+                    if (!isTrustedReleaseUrl(apkUrl)) {
+                        if (isCurrentJob(thisJob)) {
+                            _state.value = InAppUpdateState.Failed(
+                                version = info.latest,
+                                message = "No direct APK asset found for this device.",
+                                githubUrl = githubUrl
+                            )
+                        }
+                        return@launch
+                    }
+
+                    val targetFile = apkFileForVersion(appCtx, info.latest)
+                    if (targetFile.exists() && targetFile.length() > 1024L * 1024L) {
+                        val cachedValidation = validateDownloadedApk(appCtx, info.latest, targetFile)
+                        if (!isCurrentJob(thisJob)) return@launch
+                        when (cachedValidation) {
+                            is ApkValidationResult.Valid -> {
+                                triggerInstallOrRequestPermission(appCtx, info.latest, targetFile, githubUrl)
+                                return@launch
+                            }
+                            is ApkValidationResult.SignatureMismatch -> {
+                                _state.value = InAppUpdateState.SignatureMismatch(info.latest, cachedValidation.reason, githubUrl)
+                                return@launch
+                            }
+                            is ApkValidationResult.Invalid -> {
+                                // Delete corrupt or stale cached APK and fall through to a clean re-download.
+                                runCatching { targetFile.delete() }
+                            }
+                        }
+                    }
+
+                    if (isCurrentJob(thisJob)) {
+                        _state.value = InAppUpdateState.Downloading(info.latest, 0, 0L, -1L)
+                    }
+                    val downloaded = downloadApk(appCtx, info.latest, apkUrl!!, targetFile, thisJob)
+                    validateAndTriggerInstall(appCtx, info.latest, downloaded, githubUrl, thisJob)
+                } catch (cancelled: CancellationException) {
+                    synchronized(activeJobLock) {
+                        if (downloadJob === thisJob && _state.value is InAppUpdateState.Downloading) {
+                            _state.value = InAppUpdateState.Idle
+                        }
+                    }
+                    throw cancelled
+                } catch (e: Exception) {
+                    synchronized(activeJobLock) {
+                        if (downloadJob === thisJob) {
+                            if (thisJob?.isActive == true) {
+                                _state.value = InAppUpdateState.Failed(
+                                    version = info.latest,
+                                    message = e.message?.take(120) ?: "Download failed. Try again or use GitHub.",
+                                    githubUrl = githubUrl
+                                )
+                            } else if (_state.value is InAppUpdateState.Downloading) {
+                                _state.value = InAppUpdateState.Idle
+                            }
+                        }
+                    }
+                } finally {
+                    synchronized(activeJobLock) {
+                        if (downloadJob === thisJob) {
+                            downloadJob = null
+                        }
+                    }
                 }
             }
+            downloadJob = job
+            job
         }
-
-        downloadJob?.cancel()
-        downloadJob = scope.launch {
-            _state.value = InAppUpdateState.Downloading(info.latest, 0, 0L, -1L)
-            try {
-                val downloaded = downloadApk(appCtx, info.latest, apkUrl!!, targetFile)
-                validateAndTriggerInstall(appCtx, info.latest, downloaded, githubUrl)
-            } catch (cancelled: CancellationException) {
-                if (_state.value is InAppUpdateState.Downloading) {
-                    _state.value = InAppUpdateState.Idle
-                }
-                throw cancelled
-            } catch (e: Exception) {
-                _state.value = InAppUpdateState.Failed(
-                    version = info.latest,
-                    message = e.message?.take(120) ?: "Download failed. Try again or use GitHub.",
-                    githubUrl = githubUrl
-                )
-            }
-        }
+        newJob.start()
     }
 
     private suspend fun downloadApk(
         context: Context,
         version: String,
         url: String,
-        targetFile: File
+        targetFile: File,
+        ownerJob: Job?
     ): File = withContext(Dispatchers.IO) {
         val dir = targetFile.parentFile ?: File(context.cacheDir, UPDATES_DIR)
         if (!dir.exists()) dir.mkdirs()
@@ -294,39 +341,48 @@ object InAppApkUpdater {
             .get()
             .build()
 
-        httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IllegalStateException("Server returned HTTP ${response.code}")
-            }
-            val body = response.body
-            val total = body.contentLength()
-            var downloaded = 0L
-            var lastEmitMs = 0L
-            val buffer = ByteArray(64 * 1024)
+        try {
+            httpClient.newCall(request).await().use { response ->
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("Server returned HTTP ${response.code}")
+                }
+                val body = response.body
+                val total = body.contentLength()
+                var downloaded = 0L
+                var lastEmitMs = 0L
+                val buffer = ByteArray(64 * 1024)
 
-            body.byteStream().use { input ->
-                FileOutputStream(partFile).use { output ->
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastEmitMs >= 100L || (total > 0L && downloaded >= total)) {
-                            lastEmitMs = now
-                            _state.value = InAppUpdateState.Downloading(
-                                version = version,
-                                percent = progressPercent(downloaded, total),
-                                downloadedBytes = downloaded,
-                                totalBytes = total
-                            )
+                body.byteStream().use { input ->
+                    FileOutputStream(partFile).use { output ->
+                        while (true) {
+                            ensureActive()
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            downloaded += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmitMs >= 100L || (total > 0L && downloaded >= total)) {
+                                lastEmitMs = now
+                                if (isCurrentJob(ownerJob)) {
+                                    _state.value = InAppUpdateState.Downloading(
+                                        version = version,
+                                        percent = progressPercent(downloaded, total),
+                                        downloadedBytes = downloaded,
+                                        totalBytes = total
+                                    )
+                                }
+                            }
                         }
+                        output.flush()
                     }
-                    output.flush()
                 }
             }
+        } catch (t: Throwable) {
+            runCatching { partFile.delete() }
+            throw t
         }
 
+        ensureActive()
         if (partFile.length() < 1024L * 1024L) {
             partFile.delete()
             throw IllegalStateException("Downloaded APK file looked incomplete.")
@@ -339,13 +395,16 @@ object InAppApkUpdater {
         targetFile
     }
 
-    private fun validateAndTriggerInstall(
+    private suspend fun validateAndTriggerInstall(
         context: Context,
         version: String,
         apkFile: File,
-        githubUrl: String
+        githubUrl: String,
+        ownerJob: Job?
     ) {
-        when (val result = validateDownloadedApk(context, version, apkFile)) {
+        val result = validateDownloadedApk(context, version, apkFile)
+        if (!isCurrentJob(ownerJob)) return
+        when (result) {
             is ApkValidationResult.Valid -> triggerInstallOrRequestPermission(context, version, apkFile, githubUrl)
             is ApkValidationResult.SignatureMismatch -> {
                 _state.value = InAppUpdateState.SignatureMismatch(version, result.reason, githubUrl)
@@ -358,11 +417,11 @@ object InAppApkUpdater {
     }
 
     @Suppress("DEPRECATION")
-    private fun validateDownloadedApk(
+    private suspend fun validateDownloadedApk(
         context: Context,
         targetVersion: String,
         apkFile: File
-    ): ApkValidationResult {
+    ): ApkValidationResult = withContext(Dispatchers.IO) {
         val pm = context.packageManager
         val sigFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             PackageManager.GET_SIGNING_CERTIFICATES
@@ -384,7 +443,7 @@ object InAppApkUpdater {
             }
         }.getOrNull()
 
-        return ApkArchiveValidator.validate(
+        ApkArchiveValidator.validate(
             installedPackage = context.packageName,
             installedVersionCode = installedInfo?.let(::versionCodeOf) ?: 0L,
             installedCertDigests = installedInfo?.let(::certDigestsOf).orEmpty(),
@@ -428,20 +487,41 @@ object InAppApkUpdater {
             return
         }
         _state.value = InAppUpdateState.ReadyToInstall(version, apkFile)
-        launchInstaller(context, apkFile)
+        launchInstaller(context, apkFile, version, githubUrl)
     }
 
-    fun launchInstaller(context: Context, apkFile: File) {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
+    fun launchInstaller(context: Context, apkFile: File, version: String? = null, githubUrl: String? = null) {
+        val resolvedVersion = version ?: _available.value?.latest.orEmpty()
+        val resolvedGithubUrl = githubUrl
+            ?: _available.value?.releasePageUrl?.takeIf { it.startsWith("https://") }
+            ?: AndroidUpdateChecker.GITHUB_RELEASES_PAGE_URL
+        val uri = runCatching {
+            FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+        }.getOrElse { error ->
+            _state.value = InAppUpdateState.Failed(
+                version = resolvedVersion,
+                message = error.message?.take(120) ?: "Could not open the downloaded installer file.",
+                githubUrl = resolvedGithubUrl
+            )
+            return
+        }
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(intent) }
+        runCatching {
+            context.startActivity(intent)
+        }.onFailure { error ->
+            _state.value = InAppUpdateState.Failed(
+                version = resolvedVersion,
+                message = error.message?.take(120) ?: "Could not launch the Android installer.",
+                githubUrl = resolvedGithubUrl
+            )
+        }
     }
 
     private fun apkFileForVersion(context: Context, version: String): File {
