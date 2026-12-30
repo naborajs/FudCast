@@ -79,11 +79,25 @@ data class SettingsUiState(
     val profile: UserProfile? = null,
     val notificationsEnabled: Boolean = false,
     val streakReminderEnabled: Boolean = false,
+    val streakReminderHour: Int = 19,
+    val streakReminderMinute: Int = 0,
     val dailySummaryEnabled: Boolean = false,
+    val dailySummaryHour: Int = 21,
+    val dailySummaryMinute: Int = 0,
+    val weeklySummaryEnabled: Boolean = true,
+    val weeklySummaryDayOfWeek: Int = 7,
+    val weeklySummaryHour: Int = 19,
+    val weeklySummaryMinute: Int = 0,
     val weightReminderEnabled: Boolean = true,
+    val weightReminderHour: Int = 8,
+    val weightReminderMinute: Int = 0,
     val bodyFatReminderEnabled: Boolean = true,
+    val bodyFatReminderHour: Int = 8,
+    val bodyFatReminderMinute: Int = 0,
     val goalReachedNotificationsEnabled: Boolean = true,
     val appUpdateNotificationsEnabled: Boolean = true,
+    val autoLogBackgroundPhotos: Boolean = true,
+    val fastPhotoMode: Boolean = true,
     val waterTrackingEnabled: Boolean = false,
     val waterDailyGoalMl: Int = 2_000,
     val waterUnit: WaterUnit = WaterUnit.Default,
@@ -275,11 +289,25 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
             val autoDetectBarcodes = container.prefs.autoDetectBarcodes.first()
             val notif = container.prefs.notificationsEnabled.first()
             val streakReminder = container.prefs.streakReminderEnabled.first()
+            val streakHour = container.prefs.streakReminderHour.first()
+            val streakMinute = container.prefs.streakReminderMinute.first()
             val dailySummary = container.prefs.dailySummaryEnabled.first()
+            val dailyHour = container.prefs.dailySummaryHour.first()
+            val dailyMinute = container.prefs.dailySummaryMinute.first()
+            val weeklySummary = container.prefs.weeklySummaryEnabled.first()
+            val weeklyDay = container.prefs.weeklySummaryDayOfWeek.first()
+            val weeklyHour = container.prefs.weeklySummaryHour.first()
+            val weeklyMinute = container.prefs.weeklySummaryMinute.first()
             val weightReminder = container.prefs.weightReminderEnabled.first()
+            val weightHour = container.prefs.weightReminderHour.first()
+            val weightMinute = container.prefs.weightReminderMinute.first()
             val bodyFatReminder = container.prefs.bodyFatReminderEnabled.first()
+            val bodyFatHour = container.prefs.bodyFatReminderHour.first()
+            val bodyFatMinute = container.prefs.bodyFatReminderMinute.first()
             val goalReachedNotifications = container.prefs.goalReachedNotificationsEnabled.first()
             val appUpdateNotifications = container.prefs.appUpdateNotificationsEnabled.first()
+            val autoLogBackground = container.prefs.autoLogBackgroundPhotos.first()
+            val fastPhoto = container.prefs.fastPhotoMode.first()
             val waterTracking = container.prefs.waterTrackingEnabled.first()
             val waterGoal = container.prefs.waterDailyGoalMl.first()
             val waterUnit = container.prefs.waterUnit.first()
@@ -364,11 +392,25 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
                     profile = profile,
                     notificationsEnabled = notif,
                     streakReminderEnabled = streakReminder,
+                    streakReminderHour = streakHour,
+                    streakReminderMinute = streakMinute,
                     dailySummaryEnabled = dailySummary,
+                    dailySummaryHour = dailyHour,
+                    dailySummaryMinute = dailyMinute,
+                    weeklySummaryEnabled = weeklySummary,
+                    weeklySummaryDayOfWeek = weeklyDay,
+                    weeklySummaryHour = weeklyHour,
+                    weeklySummaryMinute = weeklyMinute,
                     weightReminderEnabled = weightReminder,
+                    weightReminderHour = weightHour,
+                    weightReminderMinute = weightMinute,
                     bodyFatReminderEnabled = bodyFatReminder,
+                    bodyFatReminderHour = bodyFatHour,
+                    bodyFatReminderMinute = bodyFatMinute,
                     goalReachedNotificationsEnabled = goalReachedNotifications,
                     appUpdateNotificationsEnabled = appUpdateNotifications,
+                    autoLogBackgroundPhotos = autoLogBackground,
+                    fastPhotoMode = fastPhoto,
                     waterTrackingEnabled = waterTracking,
                     waterDailyGoalMl = waterGoal,
                     waterUnit = waterUnit,
@@ -955,32 +997,104 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
     fun setStreakReminderEnabled(v: Boolean) {
         viewModelScope.launch {
             container.prefs.setStreakReminderEnabled(v)
-            syncNotificationSchedules()
             _ui.value = _ui.value.copy(streakReminderEnabled = v)
+            syncNotificationSchedules()
+        }
+    }
+
+    fun setStreakReminderTime(hour: Int, minute: Int) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        viewModelScope.launch {
+            container.prefs.setStreakReminderHour(h)
+            container.prefs.setStreakReminderMinute(m)
+            _ui.value = _ui.value.copy(streakReminderHour = h, streakReminderMinute = m)
+            syncNotificationSchedules()
         }
     }
 
     fun setDailySummaryEnabled(v: Boolean) {
         viewModelScope.launch {
             container.prefs.setDailySummaryEnabled(v)
-            syncNotificationSchedules()
             _ui.value = _ui.value.copy(dailySummaryEnabled = v)
+            syncNotificationSchedules()
+        }
+    }
+
+    fun setDailySummaryTime(hour: Int, minute: Int) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        viewModelScope.launch {
+            container.prefs.setDailySummaryHour(h)
+            container.prefs.setDailySummaryMinute(m)
+            _ui.value = _ui.value.copy(dailySummaryHour = h, dailySummaryMinute = m)
+            syncNotificationSchedules()
+        }
+    }
+
+    fun setWeeklySummaryEnabled(v: Boolean) {
+        viewModelScope.launch {
+            container.prefs.setWeeklySummaryEnabled(v)
+            _ui.value = _ui.value.copy(weeklySummaryEnabled = v)
+            syncNotificationSchedules()
+        }
+    }
+
+    fun setWeeklySummaryDayOfWeek(day: Int) {
+        val safe = day.coerceIn(1, 7)
+        viewModelScope.launch {
+            container.prefs.setWeeklySummaryDayOfWeek(safe)
+            _ui.value = _ui.value.copy(weeklySummaryDayOfWeek = safe)
+            syncNotificationSchedules()
+        }
+    }
+
+    fun setWeeklySummaryTime(hour: Int, minute: Int) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        viewModelScope.launch {
+            container.prefs.setWeeklySummaryHour(h)
+            container.prefs.setWeeklySummaryMinute(m)
+            _ui.value = _ui.value.copy(weeklySummaryHour = h, weeklySummaryMinute = m)
+            syncNotificationSchedules()
         }
     }
 
     fun setWeightReminderEnabled(v: Boolean) {
         viewModelScope.launch {
             container.prefs.setWeightReminderEnabled(v)
-            syncNotificationSchedules()
             _ui.value = _ui.value.copy(weightReminderEnabled = v)
+            syncNotificationSchedules()
+        }
+    }
+
+    fun setWeightReminderTime(hour: Int, minute: Int) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        viewModelScope.launch {
+            container.prefs.setWeightReminderHour(h)
+            container.prefs.setWeightReminderMinute(m)
+            _ui.value = _ui.value.copy(weightReminderHour = h, weightReminderMinute = m)
+            syncNotificationSchedules()
         }
     }
 
     fun setBodyFatReminderEnabled(v: Boolean) {
         viewModelScope.launch {
             container.prefs.setBodyFatReminderEnabled(v)
-            syncNotificationSchedules()
             _ui.value = _ui.value.copy(bodyFatReminderEnabled = v)
+            syncNotificationSchedules()
+        }
+    }
+
+    fun setBodyFatReminderTime(hour: Int, minute: Int) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        viewModelScope.launch {
+            container.prefs.setBodyFatReminderHour(h)
+            container.prefs.setBodyFatReminderMinute(m)
+            _ui.value = _ui.value.copy(bodyFatReminderHour = h, bodyFatReminderMinute = m)
+            syncNotificationSchedules()
         }
     }
 
@@ -995,6 +1109,20 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             container.prefs.setAppUpdateNotificationsEnabled(v)
             _ui.value = _ui.value.copy(appUpdateNotificationsEnabled = v)
+        }
+    }
+
+    fun setAutoLogBackgroundPhotos(v: Boolean) {
+        viewModelScope.launch {
+            container.prefs.setAutoLogBackgroundPhotos(v)
+            _ui.value = _ui.value.copy(autoLogBackgroundPhotos = v)
+        }
+    }
+
+    fun setFastPhotoMode(v: Boolean) {
+        viewModelScope.launch {
+            container.prefs.setFastPhotoMode(v)
+            _ui.value = _ui.value.copy(fastPhotoMode = v)
         }
     }
 
@@ -1097,11 +1225,13 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
         if (!enabled || !container.notifications.canPostNotifications()) {
             container.notifications.cancelStreakReminder()
             container.notifications.cancelDailySummary()
+            container.notifications.cancelWeeklySummary()
             container.notifications.cancelWeightReminder()
             container.notifications.cancelBodyFatReminder()
             container.notifications.cancelWaterReminder()
             container.notifications.cancelFastingGoal()
             container.notifications.cancelProductHuntLaunch()
+            com.apoorvdarshan.calorietracker.services.SmartMealReminderService.cancelAll(container.appContext)
             return
         }
 
@@ -1123,15 +1253,31 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
             container.notifications.cancelDailySummary()
         }
 
+        if (container.prefs.weeklySummaryEnabled.first()) {
+            container.notifications.scheduleWeeklySummary(
+                container.prefs.weeklySummaryDayOfWeek.first(),
+                container.prefs.weeklySummaryHour.first(),
+                container.prefs.weeklySummaryMinute.first()
+            )
+        } else {
+            container.notifications.cancelWeeklySummary()
+        }
+
         if (container.prefs.weightReminderEnabled.first()) {
-            container.notifications.scheduleWeightReminder()
+            container.notifications.scheduleWeightReminder(
+                container.prefs.weightReminderHour.first(),
+                container.prefs.weightReminderMinute.first()
+            )
         } else {
             container.notifications.cancelWeightReminder()
         }
 
         val profile = container.profileRepository.current()
         if (container.prefs.bodyFatReminderEnabled.first() && profile?.bodyFatPercentage != null) {
-            container.notifications.scheduleBodyFatReminder()
+            container.notifications.scheduleBodyFatReminder(
+                container.prefs.bodyFatReminderHour.first(),
+                container.prefs.bodyFatReminderMinute.first()
+            )
         } else {
             container.notifications.cancelBodyFatReminder()
         }
@@ -1153,6 +1299,8 @@ class SettingsViewModel(val container: AppContainer) : ViewModel() {
         } else {
             container.notifications.cancelFastingGoal()
         }
+
+        com.apoorvdarshan.calorietracker.services.SmartMealReminderService.refreshAlarms(container.appContext)
 
         // If the user enables notifications before launch day ends, arm the PH reminder.
         container.notifications.scheduleProductHuntLaunchReminderIfNeeded(container.prefs)

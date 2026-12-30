@@ -128,7 +128,7 @@ fun AddMenuSettingsScreen(
             }
         }
 
-        itemsIndexed(draft.groups) { index, group ->
+        itemsIndexed(draft.groups, key = { _, group -> group.id }) { index, group ->
             GroupEditor(
                 groupIndex = index,
                 group = group,
@@ -410,7 +410,7 @@ private fun SmallAction(
     onClick: () -> Unit
 ) {
     Box(
-        Modifier.size(40.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, contentDescription = description, Modifier.size(20.dp), tint = if (enabled) tint else tint.copy(alpha = 0.3f))

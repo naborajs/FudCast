@@ -430,6 +430,12 @@ fun SettingsScreen(
             }
             return@rememberLauncherForActivityResult
         }
+        if (action == HealthConnectPermissionAction.DAILY_SUMMARY) {
+            // Local daily summary notifications work without Health Connect background read;
+            // denying HC permission must never silently block enabling the local recap.
+            vm.setDailySummaryEnabled(true)
+            return@rememberLauncherForActivityResult
+        }
         if (granted.any { it in container.health.permissions }) {
             when (action) {
                 HealthConnectPermissionAction.SYNC -> vm.setHealthConnectEnabled(true)
