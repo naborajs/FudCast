@@ -48,7 +48,7 @@ fun workoutsColors(): WorkoutsColors {
     return WorkoutsColors(
         background = bg,
         visual = if (isDark) Color(0xFF5C5C5C) else bg,
-        charcoal = if (isDark) AppColors.OnDark else AppColors.OnLight,
+        charcoal = scheme.onBackground,
         card = scheme.surface,
         panel = scheme.surface,
         hairline = scheme.onSurface.copy(alpha = 0.12f),

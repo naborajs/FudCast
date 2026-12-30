@@ -186,16 +186,16 @@ private class BarMetrics(val count: Int, val pitch: Float, val pill: Size, val i
     fun positionAt(x: Float) = slot((x - inset - pill.width / 2) / pitch).coerceIn(0f, count - 1f)
 }
 
-private class BarColors(isDark: Boolean) {
-    val glass = if (isDark) Color(0xFF0C0C0C).copy(alpha = 0.76f) else Color(0xFFF3F6F2).copy(alpha = 0.72f)
+private class BarColors(isDark: Boolean, surface: Color, onBackground: Color) {
+    val glass = surface.copy(alpha = if (isDark) 0.76f else 0.72f)
     /** Stands in for the blur before Android 12. */
-    val solid = if (isDark) Color(0xF50C0C0C) else Color(0xF5F3F6F2)
+    val solid = surface.copy(alpha = 0.96f)
     val pill = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
     val rim = if (isDark) 0.24f else 0.88f
     /** The raised pill's body and outline: it has to stand out from the bar it floats over. */
     val raised = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.05f)
     val raisedEdge = Color.Black.copy(alpha = if (isDark) 0.28f else 0.12f)
-    val icon = if (isDark) Color(0xFFF5F5F4) else Color(0xFF000000)
+    val icon = onBackground
     val shadow = if (isDark) 0.34f else 0.10f
 }
 
@@ -220,8 +220,9 @@ fun FudAIBottomNavBar(
             if (tab.route != FudAIRoutes.WORKOUTS) tab else tab.copy(icon = workoutsTabIcon(workoutMode))
         }
     }
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val colors = remember(isDark) { BarColors(isDark) }
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.5f
+    val colors = remember(isDark, scheme.surface, scheme.onBackground) { BarColors(isDark, scheme.surface, scheme.onBackground) }
     val accent = AppColors.Calorie
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
 

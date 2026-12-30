@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +54,7 @@ import com.apoorvdarshan.calorietracker.models.BodyFatEntry
 import com.apoorvdarshan.calorietracker.models.FoodEntry
 import com.apoorvdarshan.calorietracker.models.WeightEntry
 import com.apoorvdarshan.calorietracker.models.WorkoutSession
+import com.apoorvdarshan.calorietracker.ui.components.energyText
 import com.apoorvdarshan.calorietracker.ui.theme.AppColors
 import java.time.LocalDate
 import java.time.ZoneId
@@ -178,12 +180,12 @@ fun HomeYearProgressCard(
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val cardShape = RoundedCornerShape(20.dp)
-    val cardBg = if (isDark) Color(0xFF0E0E10).copy(alpha = 0.88f) else Color(0xFFF3F6F2).copy(alpha = 0.92f)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+    val cardBg = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.88f else 0.92f)
+    val borderColor = if (isDark) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant
     val ink = MaterialTheme.colorScheme.onBackground
     val muted = ink.copy(alpha = 0.58f)
 
-    val loggedColor = AppColors.AccentBlue
+    val loggedColor = if (AppColors.HasPrimaryOverride) MaterialTheme.colorScheme.primary else AppColors.AccentBlue
     val missedColor = Color(0xFFDC2626).copy(alpha = if (isDark) 0.42f else 0.30f)
     val beforeColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.10f)
     val futureColor = if (isDark) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.03f)
@@ -339,6 +341,8 @@ private fun YearStatsDetailContent(
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val accentColor = MaterialTheme.colorScheme.primary
     val zone = remember { ZoneId.systemDefault() }
     val yearEntries = remember(allEntries, snapshot.year) {
         allEntries.filter { it.timestamp.atZone(zone).toLocalDate().year == snapshot.year }
@@ -411,12 +415,12 @@ private fun YearStatsDetailContent(
             }
         }
 
-        StatsRow("Days logged (${snapshot.year})", "${snapshot.loggedThisYear} days", AppColors.AccentBlue)
+        StatsRow("Days logged (${snapshot.year})", "${snapshot.loggedThisYear} days", accentColor)
         StatsRow("Missed since start", "${snapshot.missedSinceStart} days", MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
-        StatsRow("Total calories logged", "%,d kcal".format(totalCalories), AppColors.AccentOrange)
-        StatsRow("Total protein logged", "%,d g".format(totalProtein), AppColors.AccentBlue)
+        StatsRow("Total energy logged", energyText(totalCalories), AppColors.AccentOrange)
+        StatsRow("Total protein logged", String.format(locale, "%,d g", totalProtein), accentColor)
         StatsRow("Workout days recorded", "$totalWorkoutDays days", MaterialTheme.colorScheme.onBackground)
-        StatsRow("Workout calories burned", "%,d kcal".format(totalBurned), AppColors.AccentOrange)
+        StatsRow("Workout energy burned", energyText(totalBurned), AppColors.AccentOrange)
         StatsRow("Weight change (logged)", weightDeltaText, MaterialTheme.colorScheme.onBackground)
         StatsRow("Body fat change (logged)", bfDeltaText, MaterialTheme.colorScheme.onBackground)
 
@@ -439,8 +443,8 @@ private fun YearStatsDetailContent(
             placeholder = { Text("e.g. Sleeping better, pull-ups feel easier, staying consistent with protein…") },
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = AppColors.AccentBlue,
-                cursorColor = AppColors.AccentBlue
+                focusedBorderColor = accentColor,
+                cursorColor = accentColor
             ),
             modifier = Modifier.fillMaxWidth()
         )
@@ -452,14 +456,14 @@ private fun YearStatsDetailContent(
             Text(
                 if (savedBanner) "Saved privately on device" else "",
                 fontSize = 12.sp,
-                color = AppColors.AccentBlue,
+                color = accentColor,
                 fontWeight = FontWeight.Medium
             )
             TextButton(onClick = {
                 prefs.edit().putString(weekKey, reflection.trim()).apply()
                 savedBanner = true
             }) {
-                Text("Save check-in", color = AppColors.AccentBlue, fontWeight = FontWeight.SemiBold)
+                Text("Save check-in", color = accentColor, fontWeight = FontWeight.SemiBold)
             }
         }
     }

@@ -98,27 +98,24 @@ object HomeStreakCalculator {
 }
 
 private val StreakAccentOrange = Color(0xFFFF6400)
-private val StreakPillLight = Color(0xFFEFEFED)
-private val StreakInkLight = Color(0xFF1C1C1C)
-private val StreakPillDark = Color(0xFF232325)
-private val StreakInkDark = Color(0xFFF5F5F4)
 
 /**
- * Minimalist Sana-styled streak pill for the Home header.
+ * Minimalist streak pill for the Home header.
  */
 @Composable
 fun HomeStreakBadge(
     streak: StreakSummary,
     modifier: Modifier = Modifier
 ) {
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val scheme = MaterialTheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.5f
     val isActive = streak.currentDays > 0
-    val containerColor = if (isDark) StreakPillDark else StreakPillLight
+    val containerColor = if (isDark) scheme.surfaceContainerHigh else scheme.secondaryContainer
+    val ink = scheme.onBackground
     val textColor = when {
-        isActive && isDark -> StreakInkDark
-        isActive -> StreakInkLight
-        isDark -> StreakInkDark.copy(alpha = 0.6f)
-        else -> StreakInkLight.copy(alpha = 0.58f)
+        isActive -> ink
+        isDark -> ink.copy(alpha = 0.6f)
+        else -> ink.copy(alpha = 0.58f)
     }
     val borderColor = if (isActive) {
         StreakAccentOrange.copy(alpha = if (isDark) 0.34f else 0.24f)
