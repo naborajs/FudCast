@@ -20,10 +20,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
@@ -56,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -228,7 +231,8 @@ internal fun SwipeableFoodRow(
     onTap: () -> Unit,
     onLongPress: () -> Unit = {},
     onDelete: () -> Unit,
-    onToggleFavorite: () -> Unit
+    onToggleFavorite: () -> Unit,
+    onAddMore: ((FoodEntry) -> Unit)? = null
 ) {
     val density = LocalDensity.current
     var offsetPx by remember(entry.id) { mutableFloatStateOf(0f) }
@@ -280,7 +284,8 @@ internal fun SwipeableFoodRow(
                     isFavorite = isFavorite,
                     compactMetadata = !selectionMode,
                     selectionMode = selectionMode,
-                    selected = selected
+                    selected = selected,
+                    onAddMore = if (!selectionMode) onAddMore else null
                 )
             }
         }
@@ -435,7 +440,8 @@ internal fun FoodRow(
     isFavorite: Boolean = false,
     compactMetadata: Boolean = false,
     selectionMode: Boolean = false,
-    selected: Boolean = false
+    selected: Boolean = false,
+    onAddMore: ((FoodEntry) -> Unit)? = null
 ) {
     val ctx = LocalContext.current
     val timeFmt = rememberClockFormatter()
@@ -482,18 +488,21 @@ internal fun FoodRow(
                             Modifier.clickable {
                                 scope.launch {
                                     isLoadingPreview = true
-                                    val loaded = withContext(Dispatchers.IO) {
-                                        entry.allImageFilenames.mapNotNull { filename ->
-                                            container.imageStore.loadForViewer(filename)?.let { filename to it }
+                                    try {
+                                        val loaded = withContext(Dispatchers.IO) {
+                                            entry.allImageFilenames.mapNotNull { filename ->
+                                                container.imageStore.loadForViewer(filename)?.let { filename to it }
+                                            }
                                         }
-                                    }
-                                    isLoadingPreview = false
-                                    if (loaded.isNotEmpty()) {
-                                        val initialIndex = foodPhotoViewerInitialIndex(
-                                            loaded.map { (filename, _) -> filename },
-                                            thumbnail?.first
-                                        )
-                                        previewPhotos = loaded.map { (_, photo) -> photo } to initialIndex
+                                        if (loaded.isNotEmpty()) {
+                                            val initialIndex = foodPhotoViewerInitialIndex(
+                                                loaded.map { (filename, _) -> filename },
+                                                thumbnail?.first
+                                            )
+                                            previewPhotos = loaded.map { (_, photo) -> photo } to initialIndex
+                                        }
+                                    } finally {
+                                        isLoadingPreview = false
                                     }
                                 }
                             }
@@ -603,10 +612,36 @@ internal fun FoodRow(
                 )
             }
 
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 MacroAmount(stringResource(R.string.macro_abbrev_protein), entry.protein)
                 MacroAmount(stringResource(R.string.macro_abbrev_carbs), entry.carbs)
                 MacroAmount(stringResource(R.string.macro_abbrev_fat), entry.fat)
+            }
+        }
+        if (onAddMore != null && !selectionMode) {
+            Box(
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(role = Role.Button) { onAddMore(entry) },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(AppColors.Calorie.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = "Add item to ${entry.name}",
+                        tint = AppColors.Calorie,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

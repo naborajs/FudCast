@@ -45,6 +45,8 @@ import com.apoorvdarshan.calorietracker.services.ai.AnalysisProgressState
 import com.apoorvdarshan.calorietracker.services.ai.AnalysisProgressTracker
 import com.apoorvdarshan.calorietracker.services.ai.AnalysisStage
 import com.apoorvdarshan.calorietracker.services.ai.AnalysisProgressUpdate
+import com.apoorvdarshan.calorietracker.services.ai.BackgroundPhotoEvent
+import com.apoorvdarshan.calorietracker.services.ai.BackgroundPhotoJobStatus
 import com.apoorvdarshan.calorietracker.services.ai.FoodAnalysis
 import com.apoorvdarshan.calorietracker.services.hosted.AiAccessMode
 import com.apoorvdarshan.calorietracker.services.hosted.opensPaywallAfterLastFreeScan
@@ -87,6 +89,14 @@ enum class FoodLogSortOrder(val storageValue: String, val displayName: String, v
 }
 
 data class DiaryMaintenance(val date: LocalDate, val calories: Int)
+
+data class AutoLoggedMealNotice(
+    val entryId: UUID,
+    val name: String,
+    val calories: Int,
+    val date: LocalDate,
+    val addedToExisting: Boolean = false
+)
 
 private class MaintenanceTimeline(
     val today: LocalDate, val calories: Int, val history: List<MaintenanceRecord>,
@@ -227,6 +237,12 @@ class HomeViewModel(
     private var scanLabelOfferBarcode: String? = null
     /** The in-flight photo/text/barcode analysis behind the analyzing overlay, so Cancel can abort it. */
     private var analysisJob: Job? = null
+    /** Active foreground job id tracked in [container.photoAnalysisQueue], if a photo job is running. */
+    private var activeForegroundJobId: String? = null
+    /** Background photo job currently running after the user minimized or tapped "Finish in background". */
+    val activeBackgroundJob: StateFlow<BackgroundPhotoJobStatus?> = container.photoAnalysisQueue.activeJob
+    private val _lastAutoLoggedNotice = MutableStateFlow<AutoLoggedMealNotice?>(null)
+    val lastAutoLoggedNotice: StateFlow<AutoLoggedMealNotice?> = _lastAutoLoggedNotice.asStateFlow()
     /** Progress of the running analysis, so the overlay can show stage and elapsed time. */
     private val analysisProgressTracker = AnalysisProgressTracker()
     /** The run of the analysis that is tracked right now. */
@@ -257,6 +273,91 @@ class HomeViewModel(
     }
 
     init {
+        // Mirror live progress of the foreground photo job running in the Application-scoped queue.
+        viewModelScope.launch {
+            container.photoAnalysisQueue.jobs.collect { jobs ->
+                val fgId = activeForegroundJobId ?: return@collect
+                val status = jobs.firstOrNull { it.id == fgId } ?: return@collect
+                if (!status.movedToBackground && _ui.value.analyzing) {
+                    _ui.value = _ui.value.copy(
+                        analysisProgress = status.progress ?: _ui.value.analysisProgress,
+                        pendingImageBytes = status.previewPhotoBytes ?: _ui.value.pendingImageBytes
+                    )
+                }
+            }
+        }
+        // Handle completion / auto-log / failure events from the persistent photo queue.
+        viewModelScope.launch {
+            container.photoAnalysisQueue.events.collect { event ->
+                when (event) {
+                    is BackgroundPhotoEvent.ReadyForReview -> {
+                        if (event.jobId == activeForegroundJobId) {
+                            activeForegroundJobId = null
+                            container.analyzingFood.value = false
+                            savePendingDraft(
+                                analysis = event.analysis,
+                                imageBytesList = event.photoBytes,
+                                source = event.source,
+                                usesSavedBarcodeLabel = event.usesSavedBarcodeLabel
+                            )
+                        }
+                    }
+                    is BackgroundPhotoEvent.AutoLogged -> {
+                        if (event.jobId == activeForegroundJobId) {
+                            activeForegroundJobId = null
+                            container.analyzingFood.value = false
+                            _ui.value = _ui.value.copy(analyzing = false, analysisProgress = null)
+                        }
+                        _lastAutoLoggedNotice.value = AutoLoggedMealNotice(
+                            entryId = event.entryId,
+                            name = event.name,
+                            calories = event.calories,
+                            date = event.date,
+                            addedToExisting = false
+                        )
+                    }
+                    is BackgroundPhotoEvent.AddedToEntry -> {
+                        if (event.jobId == activeForegroundJobId) {
+                            activeForegroundJobId = null
+                            container.analyzingFood.value = false
+                            _ui.value = _ui.value.copy(analyzing = false, analysisProgress = null)
+                        }
+                        _lastAutoLoggedNotice.value = AutoLoggedMealNotice(
+                            entryId = event.entryId,
+                            name = event.addedName,
+                            calories = event.addedCalories,
+                            date = event.date,
+                            addedToExisting = true
+                        )
+                    }
+                    is BackgroundPhotoEvent.Failed -> {
+                        if (event.jobId == activeForegroundJobId) {
+                            activeForegroundJobId = null
+                            container.analyzingFood.value = false
+                            event.retryableDraft?.let { cacheFailedMealInput(it) }
+                            val err = event.error
+                            if (err != null) {
+                                showAnalysisError(err)
+                            } else {
+                                _ui.value = _ui.value.copy(
+                                    analyzing = false,
+                                    analysisProgress = null,
+                                    error = event.message,
+                                    errorOffersScanLabel = false
+                                )
+                            }
+                        }
+                    }
+                    is BackgroundPhotoEvent.Cancelled -> {
+                        if (event.jobId == activeForegroundJobId) {
+                            activeForegroundJobId = null
+                            container.analyzingFood.value = false
+                            _ui.value = _ui.value.copy(analyzing = false, analysisProgress = null)
+                        }
+                    }
+                }
+            }
+        }
         // When a hosted quota/plan failure was routed to the paywall, the failed meal
         // inputs are still cached. Re-offer saving them once the prompt closes (#728).
         viewModelScope.launch {
@@ -485,9 +586,18 @@ viewModelScope.launch {
     fun addWater(milliliters: Int) {
         if (milliliters <= 0) return
         viewModelScope.launch {
+            val ts = timestampForSelectedDay()
             container.waterRepository.add(
-                WaterEntry(date = timestampForSelectedDay(), milliliters = milliliters)
+                WaterEntry(date = ts, milliliters = milliliters)
             )
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    container.notifications.checkAndNotifyDailyGoals(
+                        ts.atZone(ZoneId.systemDefault()).toLocalDate(),
+                        container
+                    )
+                }
+            }
         }
     }
 
@@ -644,40 +754,39 @@ viewModelScope.launch {
         cacheFailedMealInput(FailedMealDraft(images = listOf(bytes), singlePhoto = true))
         retryAction = { analyzePhoto(bytes) }
         labelScanBarcode.clear()
-        analysisJob = launchAnalysis { _ ->
-            val previousDraftImages = _ui.value.pendingDraftImageFilenames
-            container.analyzingFood.value = true
-            val run = startAnalysisProgress(AnalysisKind.IMAGE)
-            val reporter = progressReporter(run)
-            _ui.value = _ui.value.copy(
-                analyzing = true,
-                error = null,
-                errorOffersScanLabel = false,
-                pendingAnalysis = null,
-                pendingImageBytes = bytes,
-                pendingAdditionalImageBytes = emptyList(),
-                pendingFoodSource = FoodSource.SNAP_FOOD,
-                pendingDraftImageFilename = null,
-                pendingDraftAdditionalImageFilenames = emptyList(),
-                pendingReviewSource = null
-            )
-            discardPendingDraftSafely(previousDraftImages)
-            try {
-                val analysis = container.foodAnalysis.analyzeAuto(bytes, progress = reporter)
-                finishAnalysisProgress(AnalysisOutcome.COMPLETE, run)
-                savePendingDraft(analysis, imageBytes = bytes, source = FoodSource.SNAP_FOOD)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: AiError) {
-                ensureActive()
-                finishAnalysisProgress(AnalysisOutcome.FAILED, run)
-                showAnalysisError(e)
-            } catch (e: Throwable) {
-                ensureActive()
-                finishAnalysisProgress(AnalysisOutcome.FAILED, run)
-                _ui.value = _ui.value.copy(analyzing = false, error = container.appContext.getString(R.string.ai_error_generic), errorOffersScanLabel = false)
-            }
-        }
+        analysisJob?.cancel()
+        analysisJob = null
+        activeForegroundJobId?.let { container.photoAnalysisQueue.cancelJob(it) }
+        val previousDraftImages = _ui.value.pendingDraftImageFilenames
+        viewModelScope.launch { discardPendingDraftSafely(previousDraftImages) }
+        freeScansBefore = container.hostedQuota.freeActionsRemaining
+        if (freeScansBefore == 1) viewModelScope.launch { if (needsHostedPlan()) container.billing.loadOfferings() }
+        val initialProgress = AnalysisProgressState(
+            kind = AnalysisKind.IMAGE,
+            stage = AnalysisStage.PREPARING,
+            startedAtMillis = com.apoorvdarshan.calorietracker.services.ai.analysisClockMillis()
+        )
+        container.analyzingFood.value = true
+        _ui.value = _ui.value.copy(
+            analyzing = true,
+            analysisProgress = initialProgress,
+            error = null,
+            errorOffersScanLabel = false,
+            pendingAnalysis = null,
+            pendingImageBytes = bytes,
+            pendingAdditionalImageBytes = emptyList(),
+            pendingFoodSource = FoodSource.SNAP_FOOD,
+            pendingDraftImageFilename = null,
+            pendingDraftAdditionalImageFilenames = emptyList(),
+            pendingReviewSource = null
+        )
+        activeForegroundJobId = container.photoAnalysisQueue.enqueueSinglePhoto(
+            imageBytes = bytes,
+            mealType = MealType.currentMeal,
+            targetDate = container.navigator.currentHomeDiaryDate(),
+            timestamp = timestampForSelectedDay(),
+            watchInForeground = true
+        )
     }
 
     val pendingLabelBarcode: String? get() = labelScanBarcode.barcode
@@ -699,55 +808,117 @@ viewModelScope.launch {
         progressiveMeal: Boolean,
         labelBarcode: String?
     ) {
-        val retryImages = imageBytesList.filter { it.isNotEmpty() }.take(10)
-        cacheFailedMealInput(FailedMealDraft(note, retryImages, progressiveMeal, labelBarcode))
-        retryAction = { runPhotoAnalysis(retryImages, note, progressiveMeal, labelBarcode) }
+        val images = imageBytesList.filter { it.isNotEmpty() }.take(10)
+        if (images.isEmpty()) return
+        cacheFailedMealInput(FailedMealDraft(note, images, progressiveMeal, labelBarcode))
+        retryAction = { runPhotoAnalysis(images, note, progressiveMeal, labelBarcode) }
         val source = if (labelBarcode != null) FoodSource.NUTRITION_LABEL else FoodSource.SNAP_FOOD
-        analysisJob = launchAnalysis { _ ->
-            val images = imageBytesList.filter { it.isNotEmpty() }.take(10)
-            if (images.isEmpty()) return@launchAnalysis
-            val previousDraftImages = _ui.value.pendingDraftImageFilenames
+        analysisJob?.cancel()
+        analysisJob = null
+        activeForegroundJobId?.let { container.photoAnalysisQueue.cancelJob(it) }
+        val previousDraftImages = _ui.value.pendingDraftImageFilenames
+        viewModelScope.launch { discardPendingDraftSafely(previousDraftImages) }
+        freeScansBefore = container.hostedQuota.freeActionsRemaining
+        if (freeScansBefore == 1) viewModelScope.launch { if (needsHostedPlan()) container.billing.loadOfferings() }
+        val initialProgress = AnalysisProgressState(
+            kind = AnalysisKind.IMAGE,
+            stage = AnalysisStage.PREPARING,
+            startedAtMillis = com.apoorvdarshan.calorietracker.services.ai.analysisClockMillis()
+        )
+        container.analyzingFood.value = true
+        _ui.value = _ui.value.copy(
+            analyzing = true,
+            analysisProgress = initialProgress,
+            error = null,
+            errorOffersScanLabel = false,
+            pendingAnalysis = null,
+            pendingImageBytes = images.first(),
+            pendingAdditionalImageBytes = images.drop(1),
+            pendingFoodSource = source,
+            pendingDraftImageFilename = null,
+            pendingDraftAdditionalImageFilenames = emptyList(),
+            pendingReviewSource = null
+        )
+        activeForegroundJobId = container.photoAnalysisQueue.enqueuePhotos(
+            imageBytesList = images,
+            note = note,
+            progressiveMeal = progressiveMeal,
+            labelBarcode = labelBarcode,
+            mealType = MealType.currentMeal,
+            targetDate = container.navigator.currentHomeDiaryDate(),
+            timestamp = timestampForSelectedDay(),
+            watchInForeground = true
+        )
+    }
+
+    /**
+     * Dismisses the modal analyzing overlay while keeping the active photo analysis
+     * running in the persistent background queue (auto-logging + notifying on finish).
+     */
+    fun moveAnalysisToBackground() {
+        val jobId = activeForegroundJobId
+        activeForegroundJobId = null
+        if (jobId != null) {
+            container.photoAnalysisQueue.moveToBackground(jobId)
+        }
+        container.analyzingFood.value = false
+        _ui.value = _ui.value.copy(
+            analyzing = false,
+            analysisProgress = null
+        )
+    }
+
+    /**
+     * Enqueues a photo to analyze and append directly into an existing [FoodEntry].
+     * Works seamlessly in the background even if the user closes the app immediately.
+     */
+    fun addPhotoToEntry(
+        entry: FoodEntry,
+        bytes: ByteArray,
+        note: String? = null,
+        watchInForeground: Boolean = false
+    ) {
+        addPhotosToEntry(entry, listOf(bytes), note, watchInForeground)
+    }
+
+    fun addPhotosToEntry(
+        entry: FoodEntry,
+        bytesList: List<ByteArray>,
+        note: String? = null,
+        watchInForeground: Boolean = false
+    ) {
+        val filtered = bytesList.filter { it.isNotEmpty() }.take(5)
+        if (filtered.isEmpty()) return
+        val jobId = container.photoAnalysisQueue.enqueueAddPhotoToEntry(
+            targetEntry = entry,
+            imageBytesList = filtered,
+            note = note,
+            watchInForeground = watchInForeground
+        )
+        if (watchInForeground) {
+            activeForegroundJobId = jobId
             container.analyzingFood.value = true
-            val run = startAnalysisProgress(AnalysisKind.IMAGE)
-            val reporter = progressReporter(run)
             _ui.value = _ui.value.copy(
                 analyzing = true,
-                error = null,
-                errorOffersScanLabel = false,
-                pendingAnalysis = null,
-                pendingImageBytes = images.first(),
-                pendingAdditionalImageBytes = images.drop(1),
-                pendingFoodSource = source,
-                pendingDraftImageFilename = null,
-                pendingDraftAdditionalImageFilenames = emptyList(),
-                pendingReviewSource = null
+                analysisProgress = AnalysisProgressState(
+                    kind = AnalysisKind.IMAGE,
+                    stage = AnalysisStage.PREPARING,
+                    startedAtMillis = com.apoorvdarshan.calorietracker.services.ai.analysisClockMillis()
+                ),
+                pendingImageBytes = filtered.first(),
+                error = null
             )
-            discardPendingDraftSafely(previousDraftImages)
-            try {
-                val analyzed = container.foodAnalysis.analyzeFood(
-                    images,
-                    note?.takeIf { it.isNotBlank() },
-                    progressiveMeal,
-                    progress = reporter
-                ).copy(customNote = note?.takeIf { it.isNotBlank() })
-                val analysis = if (labelBarcode != null) {
-                    analyzed.copy(productMetadata = BarcodeLabelMemory.labelMetadata(analyzed.productMetadata, labelBarcode))
-                } else {
-                    analyzed
-                }
-                finishAnalysisProgress(AnalysisOutcome.COMPLETE, run)
-                savePendingDraft(analysis, imageBytesList = images, source = source)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: AiError) {
-                ensureActive()
-                finishAnalysisProgress(AnalysisOutcome.FAILED, run)
-                showAnalysisError(e)
-            } catch (e: Throwable) {
-                ensureActive()
-                finishAnalysisProgress(AnalysisOutcome.FAILED, run)
-                _ui.value = _ui.value.copy(analyzing = false, error = container.appContext.getString(R.string.ai_error_generic), errorOffersScanLabel = false)
-            }
+        }
+    }
+
+    fun dismissAutoLoggedNotice() {
+        _lastAutoLoggedNotice.value = null
+    }
+
+    fun undoAutoLoggedEntry(notice: AutoLoggedMealNotice) {
+        _lastAutoLoggedNotice.value = null
+        if (!notice.addedToExisting) {
+            deleteEntry(notice.entryId)
         }
     }
 
@@ -969,6 +1140,12 @@ viewModelScope.launch {
                     runCatching {
                         com.apoorvdarshan.calorietracker.services.SmartMealReminderService.refreshAlarms(
                             container.appContext
+                        )
+                    }
+                    runCatching {
+                        container.notifications.checkAndNotifyDailyGoals(
+                            entry.timestamp.atZone(ZoneId.systemDefault()).toLocalDate(),
+                            container
                         )
                     }
                 }
@@ -1208,6 +1385,11 @@ viewModelScope.launch {
         cacheFailedMealInput(null)
         val runningJob = analysisJob
         analysisJob = null
+        val fgJobId = activeForegroundJobId
+        activeForegroundJobId = null
+        if (fgJobId != null) {
+            container.photoAnalysisQueue.cancelJob(fgJobId)
+        }
         analysisGeneration += 1
         runningJob?.cancel()
         container.analyzingFood.value = false
@@ -1417,6 +1599,11 @@ viewModelScope.launch {
     fun cancelAnalysis() {
         cacheFailedMealInput(null)
         labelScanBarcode.clear()
+        val fgJobId = activeForegroundJobId
+        activeForegroundJobId = null
+        if (fgJobId != null) {
+            container.photoAnalysisQueue.cancelJob(fgJobId)
+        }
         // The progress goes away with the overlay, also when the flag was already
         // cleared by a request that just finished.
         finishAnalysisProgress(AnalysisOutcome.CANCELLED, analysisProgressRun)
@@ -1463,19 +1650,32 @@ viewModelScope.launch {
         labelScanBarcode.clear()
         draftSaveGeneration += 1
         val analysis = template.toReviewAnalysis()
-        val bytesList = template.allImageFilenames.mapNotNull {
-            runCatching { container.imageStore.file(it).readBytes() }.getOrNull()
-        }
         _ui.value = _ui.value.copy(
             pendingAnalysis = analysis,
-            pendingImageBytes = bytesList.firstOrNull(),
-            pendingAdditionalImageBytes = bytesList.drop(1),
+            pendingImageBytes = null,
+            pendingAdditionalImageBytes = emptyList(),
             pendingFoodSource = template.source,
             pendingDraftImageFilename = null,
             pendingDraftAdditionalImageFilenames = emptyList(),
             pendingReviewSource = template,
             error = null
         )
+        val filenames = template.allImageFilenames
+        if (filenames.isNotEmpty()) {
+            viewModelScope.launch {
+                val bytesList = withContext(Dispatchers.IO) {
+                    filenames.mapNotNull {
+                        runCatching { container.imageStore.file(it).readBytes() }.getOrNull()
+                    }
+                }
+                if (_ui.value.pendingAnalysis === analysis) {
+                    _ui.value = _ui.value.copy(
+                        pendingImageBytes = bytesList.firstOrNull(),
+                        pendingAdditionalImageBytes = bytesList.drop(1)
+                    )
+                }
+            }
+        }
     }
 
     fun deleteEntry(id: UUID) {
@@ -1768,8 +1968,10 @@ viewModelScope.launch {
     }
 
     suspend fun reprocessFoodEntry(entry: FoodEntry, updatedNote: String): FoodAnalysis {
-        val imageBytesList = entry.allImageFilenames.mapNotNull {
-            runCatching { container.imageStore.file(it).readBytes() }.getOrNull()
+        val imageBytesList = withContext(Dispatchers.IO) {
+            entry.allImageFilenames.mapNotNull {
+                runCatching { container.imageStore.file(it).readBytes() }.getOrNull()
+            }
         }
         // Compose name + serving + note so a photo-less (text / voice / emoji) entry
         // keeps its food context instead of re-analyzing the bare note; a photo entry

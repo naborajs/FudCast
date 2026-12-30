@@ -165,6 +165,9 @@ DisposableEffect(lifecycleOwner, vm) {
     val ctx = LocalContext.current
     val weekStartsOnMonday by container.prefs.weekStartsOnMonday.collectAsState(initial = true)
     val allEntries by container.foodRepository.entries.collectAsState(initial = emptyList())
+    val loggedEntries by container.foodRepository.loggedEntries.collectAsState(initial = emptyList())
+    val activeBackgroundJob by vm.activeBackgroundJob.collectAsState()
+    val lastAutoLoggedNotice by vm.lastAutoLoggedNotice.collectAsState()
 
     var showText by rememberSaveable { mutableStateOf(false) }
     var showVoice by rememberSaveable { mutableStateOf(false) }
@@ -175,7 +178,17 @@ DisposableEffect(lifecycleOwner, vm) {
     var showAddMenu by remember { mutableStateOf(false) }
     var addMenuDestination by remember { mutableStateOf<AddMenuDestination?>(null) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var editingEntry by remember { mutableStateOf<FoodEntry?>(null) }
+    var editingEntryId by remember { mutableStateOf<UUID?>(null) }
+    var editingEntryFallback by remember { mutableStateOf<FoodEntry?>(null) }
+    LaunchedEffect(allEntries, editingEntryId) {
+        val id = editingEntryId
+        if (id != null && allEntries.any { it.id == id }) {
+            editingEntryFallback = null
+        }
+    }
+    val editingEntry = editingEntryId?.let { id ->
+        allEntries.firstOrNull { it.id == id } ?: editingEntryFallback?.takeIf { it.id == id }
+    }
     var selectedFoodIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     val selectionMode = selectedFoodIds.isNotEmpty()
     var showNutritionDetail by remember { mutableStateOf(false) }
@@ -393,7 +406,8 @@ DisposableEffect(lifecycleOwner, vm) {
         showCopyFromDay = false
         showAddMenu = false
         addMenuDestination = null
-        editingEntry = null
+        editingEntryId = null
+        editingEntryFallback = null
         showNutritionDetail = false
         showCustomWaterLog = false
         showFastingStart = false
@@ -444,7 +458,8 @@ DisposableEffect(lifecycleOwner, vm) {
         val id = pendingVoiceEntry ?: return@LaunchedEffect
         val entry = allEntries.firstOrNull { it.id == id } ?: return@LaunchedEffect
         selectedFoodIds = emptySet()
-        editingEntry = entry
+        editingEntryFallback = entry
+        editingEntryId = entry.id
         container.navigator.pendingFoodEntry.value = null
     }
     var reportSheetState by remember { mutableStateOf<Pair<LocalDate, String>?>(null) }
@@ -561,7 +576,10 @@ DisposableEffect(lifecycleOwner, vm) {
                                 val ids = selectedFoodIds
                                 vm.combineIntoMeal(ids) { combined ->
                                     selectedFoodIds = emptySet()
-                                    if (combined != null) editingEntry = combined
+                                    if (combined != null) {
+                                        editingEntryFallback = combined
+                                        editingEntryId = combined.id
+                                    }
                                 }
                             },
                             enabled = selectedFoodIds.size >= 2,
@@ -694,6 +712,99 @@ DisposableEffect(lifecycleOwner, vm) {
                     )
                 }
                 HomeUpdateBanner(modifier = Modifier.padding(top = 6.dp))
+                activeBackgroundJob?.takeIf { it.movedToBackground }?.let { job ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppLayout.SideMargin)
+                            .padding(top = 8.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = AppColors.Calorie
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "${job.label} (background)",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "You can close the app — we'll log it automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(onClick = { container.photoAnalysisQueue.cancelJob(job.id) }) {
+                            Text("Cancel", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                lastAutoLoggedNotice?.let { notice ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = AppLayout.SideMargin)
+                            .padding(top = 8.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.tertiaryContainer)
+                            .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                if (notice.addedToExisting) "Added ${notice.name}" else "Auto-logged ${notice.name}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                "${energyText(notice.calories)} · tap Edit to adjust pieces or Undo",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(onClick = {
+                            val target = allEntries.firstOrNull { it.id == notice.entryId }
+                            if (target != null) {
+                                editingEntryFallback = target
+                                editingEntryId = target.id
+                            }
+                            vm.dismissAutoLoggedNotice()
+                        }) {
+                            Text("Edit", fontWeight = FontWeight.SemiBold)
+                        }
+                        if (!notice.addedToExisting) {
+                            TextButton(onClick = { vm.undoAutoLoggedEntry(notice) }) {
+                                Text("Undo", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        IconButton(onClick = vm::dismissAutoLoggedNotice, modifier = Modifier.size(48.dp)) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "Dismiss",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
             }
 
             // Calorie hero + macros + View More — grouped so the day-swipe gesture covers only
@@ -910,7 +1021,8 @@ DisposableEffect(lifecycleOwner, vm) {
                                                     selectedFoodIds + entry.id
                                                 }
                                             } else {
-                                                editingEntry = entry
+                                                editingEntryFallback = entry
+                                                editingEntryId = entry.id
                                             }
                                         },
                                         onLongPress = {
@@ -920,6 +1032,10 @@ DisposableEffect(lifecycleOwner, vm) {
                                         onToggleFavorite = {
                                             vm.toggleFavorite(entry)
                                             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        },
+                                        onAddMore = if (selectionMode) null else { target ->
+                                            editingEntryFallback = target
+                                            editingEntryId = target.id
                                         }
                                     )
                                 }
@@ -950,11 +1066,12 @@ DisposableEffect(lifecycleOwner, vm) {
                 LastDaysSummaryCard(
                     selectedDate = selectedDate,
                     today = today,
-                    allEntries = allEntries,
+                    allEntries = loggedEntries,
                     allWaters = allWaters,
                     allWorkouts = workoutSessions,
                     profile = ui.profile,
                     waterGoalMl = ui.waterDailyGoalMl,
+                    waterUnit = ui.waterUnit,
                     onOpenReport = { date, tab -> reportSheetState = date to tab },
                     onAskCoach = { prompt -> container.navigator.askCoach(prompt) },
                     modifier = Modifier.padding(horizontal = AppLayout.SideMargin).padding(top = 14.dp)
@@ -1389,14 +1506,19 @@ DisposableEffect(lifecycleOwner, vm) {
             },
             onSave = { updated ->
                 vm.updateEntry(updated)
-                editingEntry = null
+                editingEntryId = null
+                editingEntryFallback = null
             },
             onToggleFavorite = { vm.toggleFavorite(entry) },
             onDelete = {
                 vm.deleteEntry(entry.id)
-                editingEntry = null
+                editingEntryId = null
+                editingEntryFallback = null
             },
-            onDismiss = { editingEntry = null }
+            onDismiss = {
+                editingEntryId = null
+                editingEntryFallback = null
+            }
         )
     }
 
@@ -1423,7 +1545,7 @@ DisposableEffect(lifecycleOwner, vm) {
         DailyReportSheet(
             initialDate = reportDate,
             initialTab = reportTab,
-            allFoods = allEntries,
+            allFoods = loggedEntries,
             allWaters = allWaters,
             allWorkouts = allWorkouts,
             allWeights = allWeights,
@@ -1433,6 +1555,7 @@ DisposableEffect(lifecycleOwner, vm) {
             weightMetric = ui.weightMetric,
             today = today,
             imageStore = container.imageStore,
+            optionalNutrientGoals = ui.optionalNutrientGoals,
             onVerifyDay = { dayEntries, onProgress ->
                 val usualMeals = allEntries
                     .groupBy { it.timestamp.atZone(ZoneId.systemDefault()).toLocalDate() }
@@ -1482,7 +1605,8 @@ DisposableEffect(lifecycleOwner, vm) {
             imageBytes = ui.pendingImageBytes,
             progress = ui.analysisProgress,
             loadingContext = loadingCtx,
-            onCancel = vm::cancelAnalysis
+            onCancel = vm::cancelAnalysis,
+            onMoveToBackground = vm::moveAnalysisToBackground
         )
     }
     ui.pendingAnalysis?.let { analysis ->
