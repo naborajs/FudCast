@@ -127,7 +127,7 @@ class CloudBackupCoordinator(
      * Revoke Google access and clear local Drive backup session state.
      * Does not delete the backup file in Drive (use [deleteCloudBackup] for that).
      */
-    suspend fun signOut(activity: Activity? = null) {
+    suspend fun signOut(activity: Activity? = null) = mutex.withLock {
         accessToken?.let { runCatching { drive.revoke(it) } }
         accessToken = null
         keyStore.setCloudBackupAccessToken(null)

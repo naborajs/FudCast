@@ -3,6 +3,8 @@ package com.apoorvdarshan.calorietracker.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import java.io.File
 import java.io.FileOutputStream
@@ -153,12 +155,16 @@ class BodyProgressPhotoRepository(context: Context) {
 
     private fun loadMetadataSync(): List<BodyProgressPhoto> {
         if (!metadataFile.exists()) return emptyList()
+        val raw = runCatching { metadataFile.readText() }.getOrElse { return emptyList() }
         return runCatching {
-            val raw = metadataFile.readText()
             json.decodeFromString(ListSerializer(BodyProgressPhoto.serializer()), raw)
                 .filter { File(photosDir, File(it.fileName).name).exists() }
                 .sortedByDescending { it.capturedAtEpochMs }
-        }.getOrDefault(emptyList())
+        }.getOrElse {
+            CorruptBlobArchive(File(appContext.filesDir, CorruptBlobArchive.DIRECTORY_NAME))
+                .preserveFile(metadataFile)
+            emptyList()
+        }
     }
 
     private fun writeMetadataSync(entries: List<BodyProgressPhoto>) {
@@ -177,20 +183,54 @@ class BodyProgressPhotoRepository(context: Context) {
         appContext.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, bounds)
         }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        appContext.contentResolver.openInputStream(uri)?.use { stream ->
+        val decoded = appContext.contentResolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, decodeOpts)
-        }
+        } ?: return null
+        val orientation = runCatching {
+            appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        applyExifOrientation(decoded, orientation)
     }.getOrNull()
 
     private fun decodeSampledBitmapFromFile(file: File, maxDim: Int): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val sampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
         BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
     }.getOrNull()
+
+    private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.setRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.setRotate(-90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
+            else -> return bitmap
+        }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap) bitmap.recycle()
+        return rotated
+    }
 
     private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
         if (width <= 0 || height <= 0) return 1

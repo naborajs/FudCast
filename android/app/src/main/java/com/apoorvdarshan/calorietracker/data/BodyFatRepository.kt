@@ -156,10 +156,13 @@ class BodyFatRepository(
      *  dropping someone's BMR formula because they cleared one row would
      *  surprise them; they can clear it explicitly via Settings. */
     private suspend fun syncProfileBodyFatToLatest() {
-        val profile = profileRepository.current() ?: return
         val newest = prefs.bodyFatEntries.first().maxByOrNull { it.date } ?: return
-        if (abs((profile.bodyFatPercentage ?: -1.0) - newest.bodyFatFraction) > 0.0001) {
-            profileRepository.save(profile.copy(bodyFatPercentage = newest.bodyFatFraction))
+        prefs.updateUserProfile { profile ->
+            if (abs((profile.bodyFatPercentage ?: -1.0) - newest.bodyFatFraction) > 0.0001) {
+                profile.copy(bodyFatPercentage = newest.bodyFatFraction)
+            } else {
+                profile
+            }
         }
     }
 

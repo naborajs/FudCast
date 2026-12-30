@@ -98,10 +98,13 @@ class WeightRepository(
             .sortedBy { it.date }
 
     private suspend fun syncProfileWeightToLatest() {
-        val profile = profileRepository.current() ?: return
         val newest = prefs.weightEntries.first().maxByOrNull { it.date } ?: return
-        if (abs(profile.weightKg - newest.weightKg) > 0.01) {
-            profileRepository.save(profile.copy(weightKg = newest.weightKg))
+        prefs.updateUserProfile { profile ->
+            if (abs(profile.weightKg - newest.weightKg) > 0.01) {
+                profile.copy(weightKg = newest.weightKg)
+            } else {
+                profile
+            }
         }
     }
 

@@ -887,9 +887,13 @@ class HealthConnectManager(
         if (daily.size < 3) return null
 
         val activeAverage = daily.sumOf { it.activeCalories.toDouble() } / daily.size
-        val totalValues = daily.mapNotNull { it.totalCalories }
-        val totalAverage = totalValues.takeIf { it.size >= 3 }?.average()
-        val basalAverage = totalAverage?.let { maxOf(0.0, it - activeAverage) }
+        val daysWithTotal = daily.filter { it.totalCalories != null }
+        val totalAverage = daysWithTotal.takeIf { it.size >= 3 }
+            ?.mapNotNull { it.totalCalories }
+            ?.average()
+        val basalAverage = daysWithTotal.takeIf { it.size >= 3 }
+            ?.map { maxOf(0.0, it.totalCalories!!.toDouble() - it.activeCalories.toDouble()) }
+            ?.average()
         return HealthEnergySummary(
             activeAverageCalories = activeAverage.roundToInt(),
             basalAverageCalories = basalAverage?.roundToInt(),
@@ -983,12 +987,13 @@ class HealthConnectManager(
         // Fud AI's workout burns are estimates. Keep them in Health Connect,
         // but subtract this app's origin so the nightly balance cannot count
         // the same workout once as measured burn and again as an app estimate.
+        val ownOrigins = (FUD_AI_HEALTH_PACKAGES + context.packageName).mapTo(mutableSetOf(), ::DataOrigin)
         val ownActiveResult = runCatching {
             c.aggregate(
                 AggregateRequest(
                     metrics = setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL),
                     timeRangeFilter = TimeRangeFilter.between(start, end),
-                    dataOriginFilter = setOf(DataOrigin(context.packageName))
+                    dataOriginFilter = ownOrigins
                 )
             )
         }.getOrNull() ?: return null
