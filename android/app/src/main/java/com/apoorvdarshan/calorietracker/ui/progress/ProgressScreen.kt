@@ -65,6 +65,10 @@ import com.apoorvdarshan.calorietracker.ui.components.AppLayout
 import com.apoorvdarshan.calorietracker.ui.components.AppMeaning
 import com.apoorvdarshan.calorietracker.ui.components.FudGlassDialog
 import com.apoorvdarshan.calorietracker.ui.components.FudGlassDialogActions
+import com.apoorvdarshan.calorietracker.ui.components.LocalEnergyUnit
+import com.apoorvdarshan.calorietracker.ui.components.energyUnitLabel
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.annotation.StringRes
 import com.apoorvdarshan.calorietracker.R
 import androidx.compose.ui.unit.Dp
@@ -232,6 +236,9 @@ private fun MyProgressContent(container: AppContainer, healthOnly: Boolean = fal
     val weightMetric = weightUnit == "kg"
     val history by container.prefs.maintenanceHistory.collectAsState(initial = emptyList())
     val allWeights by container.weightRepository.entries.collectAsState(initial = emptyList())
+    val weekStartsOnMonday by container.prefs.weekStartsOnMonday.collectAsState(initial = true)
+    val workoutDayPlans by container.workoutRepository.dayPlans.collectAsState(initial = emptyMap())
+    val energyUnit = LocalEnergyUnit.current
 
     // Fud AI Wrapped 2026: a banner while its season lasts (shared/wrapped/README.md).
     val wrappedBanner = com.apoorvdarshan.calorietracker.ui.wrapped.rememberWrappedBannerData(container)
@@ -283,6 +290,45 @@ private fun MyProgressContent(container: AppContainer, healthOnly: Boolean = fal
         ui.workoutBurnSessions.filter { session ->
             session.caloriesBurned?.let { it in 1..5_000 } == true &&
                 runCatching { LocalDate.parse(session.diaryDateKey) }.isSuccess
+        }
+    }
+    val weeklyRecap by androidx.compose.runtime.produceState<WeeklyRecap?>(
+        initialValue = null,
+        healthOnly,
+        foods,
+        workoutDayPlans,
+        reliableWorkoutBurnSessions,
+        allWeights,
+        ui.profile,
+        weekStartsOnMonday,
+        zone
+    ) {
+        if (healthOnly) {
+            value = null
+            return@produceState
+        }
+        val profile = ui.profile
+        val today = LocalDate.now(zone)
+        value = withContext(Dispatchers.Default) {
+            val firstDay = WeeklyRecapCalculator.firstDayOfWeek(weekStartsOnMonday)
+            val currentStart = WeeklyRecapCalculator.weekStart(today, offset = 0, firstDayOfWeek = firstDay)
+            val wDays = WeeklyRecapCalculator.workoutDays(
+                start = currentStart.minusWeeks(1),
+                end = currentStart.plusDays(6),
+                dayPlans = workoutDayPlans,
+                burnSessions = reliableWorkoutBurnSessions
+            )
+            WeeklyRecapCalculator.compute(
+                foods = foods,
+                workouts = wDays,
+                weights = allWeights,
+                calorieGoal = profile?.effectiveCalories ?: 0,
+                proteinGoal = profile?.effectiveProtein ?: 0,
+                today = today,
+                offset = 0,
+                firstDayOfWeek = firstDay,
+                zone = zone
+            )
         }
     }
     val filteredWorkouts = remember(reliableWorkoutBurnSessions, rangeStartDate, rangeEndDate) {
@@ -445,6 +491,17 @@ private fun MyProgressContent(container: AppContainer, healthOnly: Boolean = fal
         ) {
             if (!healthOnly) {
                 wrappedBanner?.let { data -> item { com.apoorvdarshan.calorietracker.ui.wrapped.WrappedProgressBanner(data, container) } }
+                weeklyRecap?.takeIf { it.current.hasActivity }?.let { recap ->
+                    item(key = "weeklyRecap") {
+                        AppCard {
+                            WeeklyRecapCompactCard(
+                                recap = recap,
+                                calorieGoal = ui.profile?.effectiveCalories ?: 0,
+                                energyUnit = energyUnit
+                            )
+                        }
+                    }
+                }
             }
             if (healthOnly) {
                 val p = ui.profile
@@ -829,5 +886,79 @@ private fun MyProgressContent(container: AppContainer, healthOnly: Boolean = fal
                 onPrimary = { vm.dismissGoalReached() }
             )
         }
+    }
+}
+
+@Composable
+private fun WeeklyRecapCompactCard(
+    recap: WeeklyRecap,
+    calorieGoal: Int,
+    energyUnit: com.apoorvdarshan.calorietracker.models.EnergyUnit
+) {
+    val dateFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()) }
+    val figures = remember(recap, calorieGoal, energyUnit) {
+        WeeklyRecapCalculator.energyFigures(recap.current, recap.previous, calorieGoal, energyUnit)
+    }
+    val unitLabel = energyUnitLabel()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Weekly Recap",
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                "${recap.weekStart.format(dateFmt)} – ${recap.weekEnd.format(dateFmt)}",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            RecapMetricCell("Logged", "${recap.current.loggedDays}/7 days")
+            RecapMetricCell("Avg / Day", figures.averageCalories?.let { "$it $unitLabel" } ?: "—")
+            RecapMetricCell("Protein Hits", "${recap.current.proteinGoalDays}/7")
+            RecapMetricCell("Workouts", "${recap.current.workouts}")
+        }
+        if (recap.highlights.isNotEmpty()) {
+            val highlightText = recap.highlights.joinToString(" · ") { h ->
+                when (h) {
+                    WeeklyRecapHighlight.LoggedEveryDay -> "Logged every day"
+                    is WeeklyRecapHighlight.LoggingStreak -> "${h.days}-day streak"
+                    is WeeklyRecapHighlight.MoreWorkouts -> "+${h.count} workout${if (h.count == 1) "" else "s"}"
+                    is WeeklyRecapHighlight.MoreCalorieTargetDays -> "+${h.count} on target"
+                    is WeeklyRecapHighlight.MoreProteinGoalDays -> "+${h.count} protein hit${if (h.count == 1) "" else "s"}"
+                    WeeklyRecapHighlight.AverageCaloriesOnTarget -> "Avg on target"
+                    is WeeklyRecapHighlight.MoreLoggedDays -> "+${h.count} more logged day${if (h.count == 1) "" else "s"}"
+                }
+            }
+            Text(
+                highlightText,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = AppColors.AccentBlue
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecapMetricCell(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.Start) {
+        Text(
+            label,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+        )
+        Text(
+            value,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
