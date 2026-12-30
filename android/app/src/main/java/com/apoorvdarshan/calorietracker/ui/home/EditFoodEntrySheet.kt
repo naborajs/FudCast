@@ -3,23 +3,30 @@ package com.apoorvdarshan.calorietracker.ui.home
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
@@ -58,6 +65,7 @@ import com.apoorvdarshan.calorietracker.models.ServingAmountExpression
 import com.apoorvdarshan.calorietracker.models.ServingUnitOption
 import com.apoorvdarshan.calorietracker.models.SupplementalNutrient
 import com.apoorvdarshan.calorietracker.models.UserProfile
+import com.apoorvdarshan.calorietracker.models.addingAnalyzedItem
 import com.apoorvdarshan.calorietracker.models.allergenAnalysis
 import com.apoorvdarshan.calorietracker.models.applyingIngredientChanges
 import com.apoorvdarshan.calorietracker.services.ai.FoodAnalysis
@@ -66,6 +74,7 @@ import com.apoorvdarshan.calorietracker.ui.components.FudGlassDialog
 import com.apoorvdarshan.calorietracker.ui.components.FudGlassDialogActions
 import com.apoorvdarshan.calorietracker.ui.components.FullScreenImageViewer
 import com.apoorvdarshan.calorietracker.ui.components.rememberMealSharer
+import com.apoorvdarshan.calorietracker.ui.theme.AppColors
 import java.time.ZoneId
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -115,6 +124,7 @@ fun EditFoodEntrySheet(
     var isReprocessing by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var ingredientEditor by remember { mutableStateOf<IngredientEditorTarget?>(null) }
+    var pendingQuickAdd by remember { mutableStateOf<IngredientQuickAction?>(null) }
     val scope = rememberCoroutineScope()
     val shareMeals = rememberMealSharer(container)
 
@@ -318,7 +328,8 @@ fun EditFoodEntrySheet(
                     emoji = newAnalysis.emoji,
                     ingredients = newAnalysis.ingredients,
                     aiAllergens = newAnalysis.aiAllergens
-                )
+                ).withoutImages(removedImageFilenames)
+                removedImageFilenames = emptySet()
             } catch (e: Exception) {
                 errorText = (e as? com.apoorvdarshan.calorietracker.services.ai.AiError)?.userMessage(context) ?: reprocessingFailed
             } finally {
@@ -419,6 +430,19 @@ fun EditFoodEntrySheet(
         }
         // The emoji stands in when no photo can be read.
         val hasPhotos = photos?.isEmpty() != true
+        LaunchedEffect(previewPhotoIndex, visibleFilenames) {
+            val index = previewPhotoIndex
+            if (index == null) {
+                viewerBitmaps = null
+                return@LaunchedEffect
+            }
+            viewerBitmaps = withContext(Dispatchers.IO) {
+                visibleFilenames.mapNotNull { filename ->
+                    container.imageStore.loadForViewer(filename)
+                        ?: container.imageStore.loadForViewer(filename, GALLERY_MAX_DIMENSION)
+                }
+            }
+        }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 modifier = Modifier
@@ -431,19 +455,6 @@ fun EditFoodEntrySheet(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
             if (hasPhotos) item {
-                LaunchedEffect(previewPhotoIndex, visibleFilenames) {
-                    val index = previewPhotoIndex
-                    if (index == null) {
-                        viewerBitmaps = null
-                        return@LaunchedEffect
-                    }
-                    viewerBitmaps = withContext(Dispatchers.IO) {
-                        visibleFilenames.mapNotNull { filename ->
-                            container.imageStore.loadForViewer(filename)
-                                ?: container.imageStore.loadForViewer(filename, GALLERY_MAX_DIMENSION)
-                        }
-                    }
-                }
                 FoodPhotoStrip(
                     photos = photos,
                     onOpen = { previewPhotoIndex = it },
@@ -509,10 +520,50 @@ fun EditFoodEntrySheet(
 
             item { SheetSectionHeader(stringResource(R.string.ingredients_title)) }
             item {
+                // Prominent 1-tap quick-action bar to add another photo/egg/fish piece directly to this meal.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickAddMealButton(
+                        icon = Icons.Filled.CameraAlt,
+                        label = "Add Photo",
+                        modifier = Modifier.weight(1f),
+                        accent = true,
+                        onClick = { pendingQuickAdd = IngredientQuickAction.CAMERA }
+                    )
+                    QuickAddMealButton(
+                        icon = Icons.Filled.PhotoLibrary,
+                        label = "Gallery",
+                        modifier = Modifier.weight(1f),
+                        onClick = { pendingQuickAdd = IngredientQuickAction.GALLERY }
+                    )
+                    QuickAddMealButton(
+                        icon = Icons.Filled.Mic,
+                        label = "Voice / Text",
+                        modifier = Modifier.weight(1f),
+                        onClick = { pendingQuickAdd = IngredientQuickAction.VOICE }
+                    )
+                    QuickAddMealButton(
+                        icon = Icons.Filled.Search,
+                        label = "Search DB",
+                        modifier = Modifier.weight(1f),
+                        onClick = { pendingQuickAdd = IngredientQuickAction.SEARCH_DB }
+                    )
+                }
+            }
+            item {
                 MealIngredientsCard(
                     ingredients = scaledIngredients(),
                     onEdit = { index ->
                         ingredientEditor = IngredientEditorTarget(index, scaledIngredients()[index])
+                    },
+                    onUpdateIngredient = { index, updated ->
+                        val next = scaledIngredients().toMutableList()
+                        if (index in next.indices) {
+                            next[index] = updated
+                            applyIngredientChanges(next)
+                        }
                     },
                     addMenu = {
                         IngredientIntakeSection(
@@ -523,12 +574,51 @@ fun EditFoodEntrySheet(
                             onIngredient = { ingredient ->
                                 applyIngredientChanges(scaledIngredients() + ingredient)
                             },
+                            onAnalysis = { analysis, addedFilename ->
+                                val scaledBase = buildUpdated()
+                                val existingCount = if (scaledBase.ingredients.isNotEmpty()) {
+                                    scaledBase.ingredients.size
+                                } else if (scaledBase.calories > 0 || (scaledBase.servingSizeGrams ?: 0.0) > 0.0) {
+                                    1
+                                } else 0
+                                val merged = scaledBase.addingAnalyzedItem(analysis)
+                                val withPhoto = if (addedFilename != null) {
+                                    val updatedIngredients = merged.ingredients.mapIndexed { idx, ing ->
+                                        if (idx == existingCount && ing.imageFilename == null) {
+                                            ing.copy(imageFilename = addedFilename)
+                                        } else ing
+                                    }
+                                    val allImages = (merged.allImageFilenames + addedFilename).distinct()
+                                    merged.copy(
+                                        imageFilename = allImages.firstOrNull(),
+                                        additionalImageFilenames = allImages.drop(1),
+                                        ingredients = updatedIngredients
+                                    )
+                                } else merged
+                                keptRecipeSplit = null
+                                removedImageFilenames = emptySet()
+                                currentBaseEntry = withPhoto
+                                servingGrams = withPhoto.reviewServingReference
+                                servingUnitOptions = withPhoto.reviewServingUnitOptions
+                                selectedServingUnitId = ServingUnitOption.initialUnitId(
+                                    withPhoto.reviewSelectedServingUnit,
+                                    withPhoto.reviewServingUnitOptions
+                                )
+                                servingQuantityText = ServingUnitOption.initialQuantityText(
+                                    totalGrams = withPhoto.reviewServingReference,
+                                    selectedUnitId = selectedServingUnitId,
+                                    selectedQuantity = withPhoto.reviewSelectedServingQuantity,
+                                    options = withPhoto.reviewServingUnitOptions
+                                )
+                            },
                             onManual = {
                                 ingredientEditor = IngredientEditorTarget(
                                     null,
                                     MealIngredient("", 100.0, 0, 0.0, 0.0, 0.0)
                                 )
-                            }
+                            },
+                            pendingQuickAction = pendingQuickAdd,
+                            onQuickActionHandled = { pendingQuickAdd = null }
                         )
                     },
                     // An entry logged as one serving of a split recipe holds only that
@@ -758,6 +848,36 @@ fun EditFoodEntrySheet(
                 onDismiss = { previewPhotoIndex = null }
             )
         }
+    }
+}
+
+@Composable
+private fun QuickAddMealButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+    onClick: () -> Unit
+) {
+    val bg = if (accent) AppColors.Calorie.copy(alpha = 0.14f) else sheetFill
+    val fg = if (accent) AppColors.Calorie else MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(19.dp))
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1
+        )
     }
 }
 

@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +51,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,7 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -72,24 +78,44 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.apoorvdarshan.calorietracker.AppContainer
 import com.apoorvdarshan.calorietracker.R
+import com.apoorvdarshan.calorietracker.data.AdaptiveFoodMemory
 import com.apoorvdarshan.calorietracker.data.LocalFoodDatabase
 import com.apoorvdarshan.calorietracker.data.LocalFoodItem
+import com.apoorvdarshan.calorietracker.data.FoodSearchHit
+import com.apoorvdarshan.calorietracker.models.MacroValueFormatter
 import kotlin.math.roundToInt
 import com.apoorvdarshan.calorietracker.models.MealIngredient
 import com.apoorvdarshan.calorietracker.models.toMealIngredient
+import com.apoorvdarshan.calorietracker.services.FoodImageDecoder
 import com.apoorvdarshan.calorietracker.services.ai.AiError
+import com.apoorvdarshan.calorietracker.services.ai.AnalysisProgressReporter
 import com.apoorvdarshan.calorietracker.services.ai.FoodAnalysis
 import com.apoorvdarshan.calorietracker.ui.components.FudGlassDialog
 import com.apoorvdarshan.calorietracker.ui.components.FudGlassPrimaryButton
 import com.apoorvdarshan.calorietracker.ui.components.FudGlassTextField
+import com.apoorvdarshan.calorietracker.ui.components.LocalEnergyUnit
 import com.apoorvdarshan.calorietracker.ui.components.WaitingFactCard
+import com.apoorvdarshan.calorietracker.ui.components.energyText
+import com.apoorvdarshan.calorietracker.ui.components.energyUnitLabel
 import com.apoorvdarshan.calorietracker.ui.theme.AppColors
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** External one-tap trigger for the quick-action bar in [EditFoodEntrySheet]. */
+internal enum class IngredientQuickAction {
+    CAMERA,
+    GALLERY,
+    VOICE,
+    TEXT,
+    SEARCH_DB
+}
 
 /**
  * Add-ingredient plus menu for review/edit sheets. Analysis and saved-meal
- * picks append a [MealIngredient] to the open draft — they do not create a
- * second diary row.
+ * picks append a [MealIngredient] (or full [FoodAnalysis] via [onAnalysis])
+ * to the open draft — they do not create a second diary row.
  */
 @Composable
 internal fun IngredientIntakeSection(
@@ -98,13 +124,17 @@ internal fun IngredientIntakeSection(
     lookupBarcode: suspend (String) -> FoodAnalysis,
     analyzeImage: suspend (ByteArray) -> FoodAnalysis,
     onIngredient: (MealIngredient) -> Unit,
-    onManual: () -> Unit
+    onManual: () -> Unit,
+    onAnalysis: ((FoodAnalysis, String?) -> Unit)? = null,
+    pendingQuickAction: IngredientQuickAction? = null,
+    onQuickActionHandled: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val sessionId = rememberSaveable { UUID.randomUUID().toString() }
     val intake: IngredientIntakeViewModel = viewModel(key = "ingredient-intake-$sessionId")
     val intakeState by intake.state.collectAsStateWithLifecycle()
     val currentOnIngredient by rememberUpdatedState(onIngredient)
+    val currentOnAnalysis by rememberUpdatedState(onAnalysis)
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = ctx.ingredientIntakeActivity()
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
@@ -114,11 +144,18 @@ internal fun IngredientIntakeSection(
     var showCamera by rememberSaveable { mutableStateOf(false) }
     var showLocalDb by rememberSaveable { mutableStateOf(false) }
     var savedTab by rememberSaveable { mutableStateOf<SavedTab?>(null) }
+    var pendingPhotoBytes by remember { mutableStateOf<ByteArray?>(null) }
 
     LaunchedEffect(intake, lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             intake.state.collect { state ->
-                state.result?.let { ingredient ->
+                val fullAnalysis = state.resultAnalysis
+                val imgFilename = state.resultImageFilename
+                val ingredient = state.result
+                if (fullAnalysis != null && currentOnAnalysis != null) {
+                    currentOnAnalysis?.invoke(fullAnalysis, imgFilename)
+                    intake.consumeResult()
+                } else if (ingredient != null) {
                     currentOnIngredient(ingredient)
                     intake.consumeResult()
                 }
@@ -139,8 +176,23 @@ internal fun IngredientIntakeSection(
             ?: analysisFailedMessage
     }
 
-    fun runAnalysis(imageBytes: ByteArray? = null, block: suspend () -> FoodAnalysis) {
+    fun runAnalysis(imageBytes: ByteArray? = null, block: suspend (AnalysisProgressReporter) -> FoodAnalysis) {
         intake.analyze(imageBytes, container.imageStore, failureMessage, block)
+    }
+
+    fun runPhotoWithOptionalNote(bytes: ByteArray, note: String?) {
+        val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
+        runAnalysis(imageBytes = bytes) { reporter ->
+            if (cleanNote != null) {
+                container.foodAnalysis.analyzeFood(
+                    imageBytes = bytes,
+                    description = cleanNote,
+                    progress = reporter
+                ).copy(customNote = cleanNote)
+            } else {
+                container.foodAnalysis.analyzeAuto(bytes, progress = reporter)
+            }
+        }
     }
 
     val photoPicker = rememberLauncherForActivityResult(
@@ -152,7 +204,9 @@ internal fun IngredientIntakeSection(
             uri,
             container.imageStore,
             failureMessage
-        ) { bytes -> analyzeImage(bytes) }
+        ) { bytes, reporter ->
+            container.foodAnalysis.analyzeAuto(bytes, progress = reporter)
+        }
     }
 
     val cameraPermission = rememberLauncherForActivityResult(
@@ -184,6 +238,18 @@ internal fun IngredientIntakeSection(
             showBarcode = true
         } else {
             barcodePermission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    LaunchedEffect(pendingQuickAction) {
+        val action = pendingQuickAction ?: return@LaunchedEffect
+        onQuickActionHandled()
+        when (action) {
+            IngredientQuickAction.CAMERA -> openCamera()
+            IngredientQuickAction.GALLERY -> photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            IngredientQuickAction.VOICE -> showVoice = true
+            IngredientQuickAction.TEXT -> showText = true
+            IngredientQuickAction.SEARCH_DB -> showLocalDb = true
         }
     }
 
@@ -221,11 +287,22 @@ internal fun IngredientIntakeSection(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            CircularProgressIndicator(color = AppColors.Calorie)
+            val progress = intakeState.progress
+            AnalysisProgressIndicator(animate = true)
+            if (progress != null) {
+                AnalysisProgressView(progress)
+            } else {
+                Text(
+                    "Analyzing item…",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             WaitingFactCard()
         }
     }
@@ -237,6 +314,17 @@ internal fun IngredientIntakeSection(
                 Text(stringResource(R.string.action_ok))
             }
         }
+    }
+
+    pendingPhotoBytes?.let { bytes ->
+        IngredientPhotoNoteDialog(
+            imageBytes = bytes,
+            onAnalyze = { note ->
+                pendingPhotoBytes = null
+                runPhotoWithOptionalNote(bytes, note)
+            },
+            onCancel = { pendingPhotoBytes = null }
+        )
     }
 
     if (showText) {
@@ -280,7 +368,7 @@ internal fun IngredientIntakeSection(
             },
             onCapture = { bytes ->
                 showCamera = false
-                runAnalysis(imageBytes = bytes) { analyzeImage(bytes) }
+                pendingPhotoBytes = bytes
             },
             onDismiss = { showCamera = false }
         )
@@ -296,6 +384,48 @@ internal fun IngredientIntakeSection(
                 onIngredient(entry.toMealIngredient())
             }
         )
+    }
+}
+
+@Composable
+private fun IngredientPhotoNoteDialog(
+    imageBytes: ByteArray,
+    onAnalyze: (String?) -> Unit,
+    onCancel: () -> Unit
+) {
+    var note by rememberSaveable { mutableStateOf("") }
+    val preview by produceState<Bitmap?>(initialValue = null, imageBytes) {
+        value = withContext(Dispatchers.IO) {
+            imageBytes.takeIf { it.size <= 3_000_000 }?.let { FoodImageDecoder.decode(it, 480) }
+        }
+    }
+    FudGlassDialog(onDismissRequest = onCancel) {
+        Text("Add item to meal", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        preview?.let { bmp ->
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 160.dp)
+                    .clip(RoundedCornerShape(14.dp))
+            )
+        }
+        FudGlassTextField(
+            value = note,
+            onValueChange = { note = it },
+            placeholder = "Optional note (e.g. \"2 pieces tawa fried rohu\" or \"1 more boiled egg\")",
+            singleLine = false,
+            minLines = 2,
+            maxLines = 4,
+            modifier = Modifier.fillMaxWidth()
+        )
+        FudGlassPrimaryButton(
+            text = if (note.isBlank()) "Analyze Photo" else "Analyze with Note",
+            onClick = { onAnalyze(note.trim().takeIf { it.isNotEmpty() }) }
+        )
+        SheetCancelButton(onCancel, Modifier.fillMaxWidth())
     }
 }
 
@@ -348,28 +478,46 @@ private fun LocalIngredientSearchDialog(
     onDismiss: () -> Unit
 ) {
     val ctx = LocalContext.current
-    val bundledItems = remember(ctx) { LocalFoodDatabase.load(ctx) }
-    var memory by remember(ctx) { mutableStateOf(LocalFoodDatabase.readMemory(ctx)) }
+    val scope = rememberCoroutineScope()
+    val bundledItems by produceState<List<LocalFoodItem>>(initialValue = emptyList(), ctx) {
+        value = withContext(Dispatchers.IO) { LocalFoodDatabase.load(ctx) }
+    }
+    var memory by remember(ctx) { mutableStateOf(AdaptiveFoodMemory()) }
+    LaunchedEffect(ctx) {
+        memory = withContext(Dispatchers.IO) { LocalFoodDatabase.readMemory(ctx) }
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var addingCustom by rememberSaveable { mutableStateOf(false) }
 
-    val hits = remember(bundledItems, memory, query) {
-        LocalFoodDatabase.searchAdaptive(
-            items = bundledItems,
-            query = query,
-            memory = memory,
-            limit = 45
-        )
+    val hits by produceState<List<FoodSearchHit>>(
+        initialValue = emptyList(),
+        bundledItems,
+        memory,
+        query
+    ) {
+        value = withContext(Dispatchers.Default) {
+            LocalFoodDatabase.searchAdaptive(
+                items = bundledItems,
+                query = query,
+                memory = memory,
+                limit = 45
+            )
+        }
     }
 
     if (addingCustom) {
         QuickAddCustomFoodDialog(
             initialName = query.trim(),
             onSaveAndAdd = { item ->
-                val ingredient = LocalFoodDatabase.saveCustomFood(ctx, item)
-                memory = LocalFoodDatabase.readMemory(ctx)
-                addingCustom = false
-                onPick(ingredient)
+                scope.launch {
+                    val (ingredient, updatedMemory) = withContext(Dispatchers.IO) {
+                        val saved = LocalFoodDatabase.saveCustomFood(ctx, item)
+                        saved to LocalFoodDatabase.readMemory(ctx)
+                    }
+                    memory = updatedMemory
+                    addingCustom = false
+                    onPick(ingredient)
+                }
             },
             onCancel = { addingCustom = false }
         )
@@ -431,12 +579,14 @@ private fun LocalIngredientSearchDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            LocalFoodDatabase.recordSelection(
-                                context = ctx,
-                                ingredient = sample,
-                                category = item.category,
-                                servingLabel = item.servingLabel
-                            )
+                            scope.launch(Dispatchers.IO) {
+                                LocalFoodDatabase.recordSelection(
+                                    context = ctx,
+                                    ingredient = sample,
+                                    category = item.category,
+                                    servingLabel = item.servingLabel
+                                )
+                            }
                             onPick(sample)
                         }
                         .padding(vertical = 10.dp, horizontal = 4.dp),
@@ -474,7 +624,7 @@ private fun LocalIngredientSearchDialog(
                         }
                     }
                     Text(
-                        "$portionText · ${sample.calories} kcal · P ${sample.protein}g · C ${sample.carbs}g · F ${sample.fat}g",
+                        "$portionText · ${energyText(sample.calories)} · P ${MacroValueFormatter.string(sample.protein)}g · C ${MacroValueFormatter.string(sample.carbs)}g · F ${MacroValueFormatter.string(sample.fat)}g",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                     )
@@ -508,16 +658,17 @@ private fun QuickAddCustomFoodDialog(
     onSaveAndAdd: (LocalFoodItem) -> Unit,
     onCancel: () -> Unit
 ) {
+    val energyUnit = LocalEnergyUnit.current
     var name by rememberSaveable { mutableStateOf(initialName) }
     var gramsText by rememberSaveable { mutableStateOf("100") }
-    var kcalText by rememberSaveable { mutableStateOf("") }
+    var energyInputText by rememberSaveable { mutableStateOf("") }
     var proteinText by rememberSaveable { mutableStateOf("0") }
     var carbsText by rememberSaveable { mutableStateOf("0") }
     var fatText by rememberSaveable { mutableStateOf("0") }
 
     val grams = gramsText.toDoubleOrNull()?.takeIf { it > 0.0 }
-    val kcal = kcalText.toDoubleOrNull()?.takeIf { it >= 0.0 }
-    val valid = name.trim().length >= 2 && grams != null && kcal != null
+    val energyValue = energyInputText.toDoubleOrNull()?.takeIf { it >= 0.0 }
+    val valid = name.trim().length >= 2 && grams != null && energyValue != null
 
     FudGlassDialog(onDismissRequest = onCancel) {
         Text("Save Custom Food", fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -545,9 +696,9 @@ private fun QuickAddCustomFoodDialog(
                 modifier = Modifier.weight(1f)
             )
             OutlinedTextField(
-                value = kcalText,
-                onValueChange = { kcalText = it },
-                label = { Text("Calories") },
+                value = energyInputText,
+                onValueChange = { energyInputText = it },
+                label = { Text("Energy (${energyUnitLabel()})") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(12.dp),
@@ -588,7 +739,8 @@ private fun QuickAddCustomFoodDialog(
             enabled = valid,
             onClick = {
                 val safeGrams = grams ?: return@FudGlassPrimaryButton
-                val safeKcal = kcal ?: return@FudGlassPrimaryButton
+                val safeEnergy = energyValue ?: return@FudGlassPrimaryButton
+                val safeKcal = energyUnit.kcalAmount(safeEnergy)
                 val factor = 100.0 / safeGrams
                 val item = LocalFoodItem(
                     name = name.trim(),
