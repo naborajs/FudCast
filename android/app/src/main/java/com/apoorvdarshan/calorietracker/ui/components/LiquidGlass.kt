@@ -194,36 +194,42 @@ private fun rememberWindowOffset(): State<Offset> {
 @Immutable
 class GlassTint(val glass: Color, val solid: Color, val rim: Float) {
     companion object {
-        /** Menus and alerts: frosted warm-stone Sana glass tinted enough to read text cleanly. */
+        /** Menus and alerts: frosted glass tinted with the active theme surface. */
         @Composable
-        fun panel(): GlassTint = if (isDark()) {
-            GlassTint(
-                glass = Color(0xFF0C0C0C).copy(alpha = 0.76f),
-                solid = Color(0xFF0C0C0C).copy(alpha = 0.96f),
-                rim = 0.24f
-            )
-        } else {
-            GlassTint(
-                glass = Color(0xFFF3F6F2).copy(alpha = 0.72f),
-                solid = Color(0xFFF3F6F2).copy(alpha = 0.96f),
-                rim = 0.86f
-            )
+        fun panel(): GlassTint {
+            val surface = MaterialTheme.colorScheme.surface
+            return if (isDark()) {
+                GlassTint(
+                    glass = surface.copy(alpha = 0.76f),
+                    solid = surface.copy(alpha = 0.96f),
+                    rim = 0.24f
+                )
+            } else {
+                GlassTint(
+                    glass = surface.copy(alpha = 0.72f),
+                    solid = surface.copy(alpha = 0.96f),
+                    rim = 0.86f
+                )
+            }
         }
 
         /** Bars and round buttons, clearer than [panel]. */
         @Composable
-        fun control(): GlassTint = if (isDark()) {
-            GlassTint(
-                glass = Color(0xFF0C0C0C).copy(alpha = 0.72f),
-                solid = Color(0xF00C0C0C),
-                rim = 0.24f
-            )
-        } else {
-            GlassTint(
-                glass = Color(0xFFF3F6F2).copy(alpha = 0.68f),
-                solid = Color(0xF5F3F6F2),
-                rim = 0.9f
-            )
+        fun control(): GlassTint {
+            val surface = MaterialTheme.colorScheme.surface
+            return if (isDark()) {
+                GlassTint(
+                    glass = surface.copy(alpha = 0.72f),
+                    solid = surface.copy(alpha = 0.94f),
+                    rim = 0.24f
+                )
+            } else {
+                GlassTint(
+                    glass = surface.copy(alpha = 0.68f),
+                    solid = surface.copy(alpha = 0.96f),
+                    rim = 0.9f
+                )
+            }
         }
 
         @Composable

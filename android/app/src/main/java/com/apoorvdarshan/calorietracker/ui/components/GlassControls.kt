@@ -172,8 +172,8 @@ fun <T> GlassSegmentedControl(
     icon: (T) -> ImageVector? = { null }
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val track = if (isDark) Color.White.copy(alpha = 0.08f) else Color(0xFFEFEFED)
-    val thumbColor = if (isDark) Color.White.copy(alpha = 0.18f) else Color.White
+    val track = if (isDark) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f) else MaterialTheme.colorScheme.secondaryContainer
+    val thumbColor = if (isDark) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerLowest
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl

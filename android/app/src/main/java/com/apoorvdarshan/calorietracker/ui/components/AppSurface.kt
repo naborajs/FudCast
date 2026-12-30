@@ -77,6 +77,7 @@ object AppMeaning {
 /** Text on the theme colour: dark on pale themes and on SANA_INK's white dark-mode primary. */
 val AppColors.OnCalorie: Color
     get() = when {
+        ThemeColor == AppThemeColor.SANA_INK && OnPrimaryOverride != null -> OnPrimaryOverride!!
         ThemeColor == AppThemeColor.SANA_INK && IsDarkTheme -> Color.Black
         ThemeColor == AppThemeColor.SANA_INK -> Color.White
         ThemeColor == AppThemeColor.YELLOW || ThemeColor == AppThemeColor.LIME ||
@@ -104,7 +105,7 @@ fun AppCard(
 ) {
     val shape = RoundedCornerShape(AppLayout.CardCorner)
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val borderColor = if (isDark) AppColors.DividerDark else Color.Black.copy(alpha = 0.08f)
+    val borderColor = if (isDark) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant
     Column(
         modifier = modifier
             .fillMaxWidth()

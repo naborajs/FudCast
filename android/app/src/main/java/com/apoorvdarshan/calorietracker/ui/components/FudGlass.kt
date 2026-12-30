@@ -57,7 +57,7 @@ fun FudGlassSurface(
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val borderColor = if (isDark) AppColors.DividerDark else Color.Black.copy(alpha = 0.08f)
+    val borderColor = if (isDark) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant
     // AppCard's look, for the places that need a Box.
     Box(
         modifier = modifier
