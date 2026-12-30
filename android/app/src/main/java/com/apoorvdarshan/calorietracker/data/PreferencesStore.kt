@@ -384,12 +384,17 @@ class PreferencesStore(
         }
     }
 
-    /** Reads and changes one profile atomically, preserving unreadable data on failure. */
+    /** Reads and changes one profile atomically, preserving unreadable data and skipping missing/corrupt blobs. */
     suspend fun updateUserProfile(transform: (UserProfile) -> UserProfile) {
         ds.edit { prefs ->
-            val raw = prefs[Keys.USER_PROFILE] ?: error("No saved profile")
-            val current = json.decodeFromString<UserProfile>(raw)
-            prefs[Keys.USER_PROFILE] = json.encodeToString(UserProfile.serializer(), transform(current))
+            preserveIfUndecodable(prefs, Keys.USER_PROFILE, UserProfile.serializer())
+            val current = decodeProfile(prefs[Keys.USER_PROFILE]) ?: return@edit
+            val next = transform(current)
+            if (next == current) return@edit
+            if (next.planMaintenance != current.planMaintenance) {
+                next.planMaintenance?.let { calories -> recordPlanMaintenance(prefs, calories) }
+            }
+            prefs[Keys.USER_PROFILE] = json.encodeToString(UserProfile.serializer(), next)
         }
     }
 
@@ -590,6 +595,31 @@ class PreferencesStore(
 
     val goalReachedNotificationsEnabled: Flow<Boolean> = ds.data.map { it[Keys.GOAL_REACHED_NOTIFICATIONS_ENABLED] ?: true }
     suspend fun setGoalReachedNotificationsEnabled(v: Boolean) { ds.edit { it[Keys.GOAL_REACHED_NOTIFICATIONS_ENABLED] = v } }
+
+    val weeklySummaryEnabled: Flow<Boolean> = ds.data.map { it[Keys.WEEKLY_SUMMARY_ENABLED] ?: true }
+    suspend fun setWeeklySummaryEnabled(v: Boolean) { ds.edit { it[Keys.WEEKLY_SUMMARY_ENABLED] = v } }
+
+    /** ISO day of week: 1 = Monday .. 7 = Sunday. Defaults to Sunday. */
+    val weeklySummaryDayOfWeek: Flow<Int> = ds.data.map { it[Keys.WEEKLY_SUMMARY_DAY_OF_WEEK] ?: 7 }
+    suspend fun setWeeklySummaryDayOfWeek(v: Int) { ds.edit { it[Keys.WEEKLY_SUMMARY_DAY_OF_WEEK] = v.coerceIn(1, 7) } }
+
+    val weeklySummaryHour: Flow<Int> = ds.data.map { it[Keys.WEEKLY_SUMMARY_HOUR] ?: 19 }
+    suspend fun setWeeklySummaryHour(v: Int) { ds.edit { it[Keys.WEEKLY_SUMMARY_HOUR] = v.coerceIn(0, 23) } }
+
+    val weeklySummaryMinute: Flow<Int> = ds.data.map { it[Keys.WEEKLY_SUMMARY_MINUTE] ?: 0 }
+    suspend fun setWeeklySummaryMinute(v: Int) { ds.edit { it[Keys.WEEKLY_SUMMARY_MINUTE] = v.coerceIn(0, 59) } }
+
+    /** Deduplication markers for daily/milestone goal alerts (e.g. `calorie:2026-12-30,streak:7`). */
+    val goalAlertsSentState: Flow<String> = ds.data.map { it[Keys.GOAL_ALERTS_SENT_STATE].orEmpty() }
+    suspend fun setGoalAlertsSentState(v: String) { ds.edit { it[Keys.GOAL_ALERTS_SENT_STATE] = v } }
+
+    /** Automatically log backgrounded photo analyses and notify the user (with review/delete). */
+    val autoLogBackgroundPhotos: Flow<Boolean> = ds.data.map { it[Keys.AUTO_LOG_BACKGROUND_PHOTOS] ?: true }
+    suspend fun setAutoLogBackgroundPhotos(v: Boolean) { ds.edit { it[Keys.AUTO_LOG_BACKGROUND_PHOTOS] = v } }
+
+    /** Prefer fast minimal-thinking vision mode for interactive meal photo logging. */
+    val fastPhotoMode: Flow<Boolean> = ds.data.map { it[Keys.FAST_PHOTO_MODE] ?: true }
+    suspend fun setFastPhotoMode(v: Boolean) { ds.edit { it[Keys.FAST_PHOTO_MODE] = v } }
 
     val appUpdateNotificationsEnabled: Flow<Boolean> = ds.data.map { it[Keys.APP_UPDATE_NOTIFICATIONS_ENABLED] ?: true }
     suspend fun setAppUpdateNotificationsEnabled(v: Boolean) { ds.edit { it[Keys.APP_UPDATE_NOTIFICATIONS_ENABLED] = v } }
@@ -2237,14 +2267,14 @@ class PreferencesStore(
         updateJsonList(Keys.BODY_MEASUREMENTS, BodyMeasurement.serializer(), transform)
 
     // -- Coach chat history ----------------------------------------------
-    val chatHistory: Flow<List<ChatMessage>> = ds.data.map { it[Keys.CHAT_HISTORY] }.distinctUntilChanged().map { encoded ->
-        encoded?.let {
-            runCatching { json.decodeFromString(ListSerializer(ChatMessage.serializer()), it) }.getOrNull()
-        } ?: emptyList()
-    }.flowOn(Dispatchers.Default)
+    val chatHistory: Flow<List<ChatMessage>> = jsonListFlow(Keys.CHAT_HISTORY, ChatMessage.serializer())
 
     suspend fun setChatHistory(history: List<ChatMessage>) {
-        ds.edit { it[Keys.CHAT_HISTORY] = json.encodeToString(ListSerializer(ChatMessage.serializer()), history) }
+        ds.edit { prefs ->
+            val decoded = cachedList(Keys.CHAT_HISTORY, ChatMessage.serializer(), prefs[Keys.CHAT_HISTORY])
+            preserveIfUnreadable(prefs, Keys.CHAT_HISTORY, decoded)
+            prefs[Keys.CHAT_HISTORY] = json.encodeToString(ListSerializer(ChatMessage.serializer()), history)
+        }
     }
 
     // -- Voice assistant --------------------------------------------------
@@ -2358,6 +2388,13 @@ class PreferencesStore(
         val BODY_FAT_REMINDER_HOUR = intPreferencesKey("bodyFatReminderHour")
         val BODY_FAT_REMINDER_MINUTE = intPreferencesKey("bodyFatReminderMinute")
         val GOAL_REACHED_NOTIFICATIONS_ENABLED = booleanPreferencesKey("goalReachedNotificationsEnabled")
+        val WEEKLY_SUMMARY_ENABLED = booleanPreferencesKey("weeklySummaryEnabled")
+        val WEEKLY_SUMMARY_DAY_OF_WEEK = intPreferencesKey("weeklySummaryDayOfWeek")
+        val WEEKLY_SUMMARY_HOUR = intPreferencesKey("weeklySummaryHour")
+        val WEEKLY_SUMMARY_MINUTE = intPreferencesKey("weeklySummaryMinute")
+        val GOAL_ALERTS_SENT_STATE = stringPreferencesKey("goalAlertsSentState")
+        val AUTO_LOG_BACKGROUND_PHOTOS = booleanPreferencesKey("autoLogBackgroundPhotos")
+        val FAST_PHOTO_MODE = booleanPreferencesKey("fastPhotoMode")
         val APP_UPDATE_NOTIFICATIONS_ENABLED = booleanPreferencesKey("appUpdateNotificationsEnabled")
         val WATER_TRACKING_ENABLED = booleanPreferencesKey("waterTrackingEnabled")
         val WATER_DAILY_GOAL_ML = intPreferencesKey("waterDailyGoalMl")

@@ -98,11 +98,28 @@ open class MainActivity : AppCompatActivity() {
     }
 
     private fun handleReportIntent(intent: Intent?) {
+        val openEntryRaw = intent?.getStringExtra("open_entry_id")
         val dateRaw = intent?.getStringExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_DATE)
-        if (!dateRaw.isNullOrBlank()) {
+            ?: intent?.getStringExtra("open_report_date")
+        if (!openEntryRaw.isNullOrBlank()) {
+            val entryId = runCatching { java.util.UUID.fromString(openEntryRaw) }.getOrNull()
+            val parsedDate = dateRaw?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+                ?: java.time.LocalDate.now()
+            intent.removeExtra("open_entry_id")
+            intent.removeExtra("open_report_date")
+            intent.removeExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_DATE)
+            intent.removeExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_TAB)
+            if (entryId != null) {
+                (application as FudAIApp).container.navigator.showFoodEntry(entryId, parsedDate)
+                launchState.taskLaunch = true
+                return
+            }
+        }
+        if (intent != null && !dateRaw.isNullOrBlank()) {
             val tab = intent.getStringExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_TAB) ?: "daily"
             val parsedDate = runCatching { java.time.LocalDate.parse(dateRaw) }.getOrDefault(java.time.LocalDate.now())
             intent.removeExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_DATE)
+            intent.removeExtra("open_report_date")
             intent.removeExtra(com.apoorvdarshan.calorietracker.services.NotificationService.EXTRA_OPEN_REPORT_TAB)
             (application as FudAIApp).container.navigator.showDailyReport(parsedDate, tab)
             launchState.taskLaunch = true
@@ -299,12 +316,13 @@ open class MainActivity : AppCompatActivity() {
         splashScreen.setKeepOnScreenCondition { !contentReady }
         lifecycleScope.launch {
             val prefsStart = SystemClock.elapsedRealtime()
-            val startup = withContext(Dispatchers.Default) {
+            val (startup, savedSeenIntro) = withContext(Dispatchers.Default) {
                 if (resetOnboarding) container.prefs.setOnboardingCompleted(false)
-                container.prefs.startupPreferences()
+                val welcomePrefs = getSharedPreferences("welcome", MODE_PRIVATE)
+                container.prefs.startupPreferences() to welcomePrefs.getBoolean("seenMascotCafeWelcome", false)
             }
             val prefsEnd = SystemClock.elapsedRealtime()
-            showContent(container, startup) {
+            showContent(container, startup, savedSeenIntro) {
                 contentReady = true
                 FirstFrame.drawn.value = true
                 if (BuildConfig.DEBUG) {
@@ -316,9 +334,13 @@ open class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showContent(container: AppContainer, startup: StartupPreferences, onFirstContentReady: () -> Unit) {
+    private fun showContent(
+        container: AppContainer,
+        startup: StartupPreferences,
+        savedSeenIntro: Boolean,
+        onFirstContentReady: () -> Unit
+    ) {
         val welcome = getSharedPreferences("welcome", MODE_PRIVATE)
-        val savedSeenIntro = welcome.getBoolean("seenMascotCafeWelcome", false)
         val startSeenIntro = PostUpdatePromptRules.mascotCafeSeen(savedSeenIntro, startup.startOnboarding)
         // Saved for a new user too, so no later launch shows it to them either.
         if (startSeenIntro != savedSeenIntro) welcome.edit().putBoolean("seenMascotCafeWelcome", startSeenIntro).apply()

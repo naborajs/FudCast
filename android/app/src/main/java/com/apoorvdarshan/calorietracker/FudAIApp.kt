@@ -45,6 +45,7 @@ import com.apoorvdarshan.calorietracker.models.CurrentMealSchedule
 import com.apoorvdarshan.calorietracker.models.WorkoutRestTimer
 import com.apoorvdarshan.calorietracker.models.WorkoutSession
 import com.apoorvdarshan.calorietracker.services.ai.AiPrompts
+import com.apoorvdarshan.calorietracker.services.ai.BackgroundPhotoAnalysisQueue
 import com.apoorvdarshan.calorietracker.services.ai.ChatService
 import com.apoorvdarshan.calorietracker.services.ai.AnalysisProgressReporter
 import com.apoorvdarshan.calorietracker.services.ai.FoodAnalysis
@@ -285,6 +286,7 @@ open class FudAIApp : Application() {
             container.prefs.removeRetiredOfflineVoicePreferences()
         }.join()
         appScope.launch { container.foodRepository.pruneOrphanedImages(storedBefore = launchedAt) }.join()
+        appScope.launch { container.photoAnalysisQueue.resumePendingJobs() }
         appScope.launch { container.weeklyChallengeRepository.retryPendingRemoteDeletion() }
     }
 
@@ -634,6 +636,16 @@ class AppContainer(app: FudAIApp) {
             referenceFoods = referenceFoods, appLanguage = ::shownAppLanguage
         )
     }
+    /** Application-scoped persistent photo analysis queue that survives minimize & process death. */
+    val photoAnalysisQueue by lazy {
+        BackgroundPhotoAnalysisQueue(
+            context = appContext,
+            prefs = prefs,
+            foodRepository = foodRepository,
+            imageStore = imageStore,
+            foodAnalysisProvider = { foodAnalysis }
+        )
+    }
     val chatService by lazy { ChatService(prefs, keyStore, localGemma = localGemma, hosted = hostedAccess) }
     val speechService by lazy {
         SpeechService(prefs, keyStore, localWhisper = localWhisper, hosted = hostedAccess, localSpeech = localSpeech)
@@ -665,10 +677,17 @@ class AppContainer(app: FudAIApp) {
      */
     val analyzingFood: MutableStateFlow<Boolean> = MutableStateFlow(false)
 
+    @Volatile
+    private var lastNotificationPermissionGranted: Boolean? = null
+
     /** Water reminder slots end while Android won't show notifications (#815). Once it will
      *  again, this arms the reminders as a cold start would. */
     suspend fun restoreRemindersAfterPermission() {
-        if (notifications.canPostNotifications() && WaterReminderAlarms.takeSlotsEndedWithoutPermission()) {
+        val grantedNow = notifications.canPostNotifications()
+        val previouslyDenied = lastNotificationPermissionGranted == false
+        lastNotificationPermissionGranted = grantedNow
+        val slotsEnded = WaterReminderAlarms.takeSlotsEndedWithoutPermission()
+        if (grantedNow && (previouslyDenied || slotsEnded)) {
             rescheduleReminders()
         }
     }
@@ -679,7 +698,21 @@ class AppContainer(app: FudAIApp) {
         if (prefs.fastingTrackingEnabled.first()) {
             notifications.ensureFastingChannel()
         }
-        if (!prefs.notificationsEnabled.first() || !notifications.canPostNotifications()) return
+        val granted = notifications.canPostNotifications()
+        lastNotificationPermissionGranted = granted
+        if (!prefs.notificationsEnabled.first() || !granted) {
+            notifications.cancelStreakReminder()
+            notifications.cancelDailySummary()
+            notifications.cancelWeeklySummary()
+            notifications.cancelWeightReminder()
+            notifications.cancelBodyFatReminder()
+            notifications.cancelWaterReminder()
+            notifications.cancelFastingGoal()
+            runCatching {
+                com.apoorvdarshan.calorietracker.services.SmartMealReminderService.cancelAll(appContext)
+            }
+            return
+        }
         if (prefs.streakReminderEnabled.first()) {
             notifications.scheduleStreakReminder(
                 prefs.streakReminderHour.first(),
@@ -695,6 +728,15 @@ class AppContainer(app: FudAIApp) {
             )
         } else {
             notifications.cancelDailySummary()
+        }
+        if (prefs.weeklySummaryEnabled.first()) {
+            notifications.scheduleWeeklySummary(
+                prefs.weeklySummaryDayOfWeek.first(),
+                prefs.weeklySummaryHour.first(),
+                prefs.weeklySummaryMinute.first()
+            )
+        } else {
+            notifications.cancelWeeklySummary()
         }
         if (prefs.weightReminderEnabled.first()) {
             notifications.scheduleWeightReminder(
