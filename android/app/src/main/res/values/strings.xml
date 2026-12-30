@@ -931,6 +931,8 @@
     <string name="settings_appearance_nature_dark">Nature dark</string>
     <string name="settings_appearance_signal">Signal</string>
     <string name="settings_appearance_signal_dark">Signal dark</string>
+    <string name="settings_appearance_cobalt">Cobalt</string>
+    <string name="settings_appearance_cobalt_dark">Cobalt dark</string>
     <string name="settings_app_language">Language</string>
     <string name="settings_app_language_system">System default</string>
     <string name="sheet_app_language">Language</string>

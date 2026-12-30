@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Female
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.WaterDrop
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Male
 import androidx.compose.material.icons.outlined.SelfImprovement
@@ -314,5 +315,6 @@ internal fun appearanceIcon(key: String): ImageVector = when (key) {
     "dark", "darkGray" -> Icons.Outlined.DarkMode
     "nature", "natureDark" -> Icons.Outlined.Eco
     "signal", "signalDark" -> Icons.Outlined.Bolt
+    "cobalt", "cobaltDark" -> Icons.Outlined.WaterDrop
     else -> Icons.Outlined.SettingsBrightness
 }
