@@ -39,9 +39,9 @@ import java.time.ZoneId
  */
 object WrappedNotifications {
     private const val TAG = "FudWrapped"
-    private const val REQUEST = 1010
+    private const val REQUEST = 20260
     /** Its own request code, so a refresh (going to the background) can't cancel it. */
-    private const val DEBUG_REQUEST = 1011
+    private const val DEBUG_REQUEST = 20261
     private const val NOTIFICATION_ID = 2026
     const val EXTRA_OPEN_WRAPPED = "open_wrapped"
     private const val EXTRA_FORCE = "wrapped_force"
@@ -191,7 +191,7 @@ object WrappedNotifications {
         )
         val body = context.getString(R.string.wrapped_notification_body)
         val notification = NotificationCompat.Builder(context, NotificationService.CHANNEL_ANNOUNCEMENTS)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.wrapped_notification_title))
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

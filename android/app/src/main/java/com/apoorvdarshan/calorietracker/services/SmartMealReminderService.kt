@@ -74,7 +74,7 @@ object SmartMealReminderService {
     suspend fun refreshAlarms(context: Context) {
         val app = context.applicationContext as? FudAIApp ?: return
         val notificationsEnabled = app.container.prefs.notificationsEnabled.first()
-        if (!notificationsEnabled || !isEnabled(context)) {
+        if (!notificationsEnabled || !app.container.notifications.canPostNotifications() || !isEnabled(context)) {
             cancelAll(context)
             return
         }
@@ -104,13 +104,14 @@ object SmartMealReminderService {
             intent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val now = Calendar.getInstance()
+        val nowMillis = System.currentTimeMillis()
+        val now = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val fire = (now.clone() as Calendar).apply {
             set(Calendar.HOUR_OF_DAY, window.remindHour)
             set(Calendar.MINUTE, window.remindMinute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (before(now)) add(Calendar.DAY_OF_MONTH, 1)
+            if (timeInMillis <= nowMillis + 60_000L) add(Calendar.DAY_OF_MONTH, 1)
         }
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, fire.timeInMillis, pi)
     }
@@ -166,7 +167,7 @@ object SmartMealReminderService {
         )
 
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Time for $mealLabel?")
             .setContentText("Have you eaten $mealLabel? If yes, take a picture or upload from Gallery.")
             .setStyle(
