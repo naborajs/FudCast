@@ -175,9 +175,9 @@ fun MultiPhotoCaptureSheet(
                         }
                     }
                     Box {
-                        if (bitmap != null) {
+                        bitmap?.let { loadedBitmap ->
                             androidx.compose.foundation.Image(
-                                bitmap = bitmap!!.asImageBitmap(),
+                                bitmap = loadedBitmap.asImageBitmap(),
                                 contentDescription = stringResource(R.string.cd_meal_photo, index + 1),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

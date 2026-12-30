@@ -235,7 +235,7 @@ fun FoodResultSheet(
     var previewPhotoIndex by remember { mutableStateOf<Int?>(null) }
     var viewerBitmaps by remember { mutableStateOf<List<android.graphics.Bitmap>?>(null) }
 
-    LaunchedEffect(previewPhotoIndex) {
+    LaunchedEffect(previewPhotoIndex, imageBytesList, thumbnails) {
         val index = previewPhotoIndex
         if (index == null) {
             viewerBitmaps = null
@@ -243,8 +243,12 @@ fun FoodResultSheet(
         }
         viewerBitmaps = withContext(Dispatchers.IO) {
             (thumbnails ?: emptyList()).map { (sourceIndex, thumb) ->
-                FoodImageDecoder.decode(imageBytesList[sourceIndex], FoodImageStore.VIEWER_MAX_DIMENSION)
-                    ?: thumb
+                val bytes = imageBytesList.getOrNull(sourceIndex)
+                if (bytes != null) {
+                    FoodImageDecoder.decode(bytes, FoodImageStore.VIEWER_MAX_DIMENSION) ?: thumb
+                } else {
+                    thumb
+                }
             }
         }
     }
