@@ -1,12 +1,14 @@
 package com.apoorvdarshan.calorietracker.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.apoorvdarshan.calorietracker.models.FoodEntry
 import com.apoorvdarshan.calorietracker.models.MealIngredient
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.File
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.min
@@ -29,20 +31,37 @@ data class LocalFoodItem(
     val category: String,
     val isCustom: Boolean = false
 ) {
-    /** Converts the chosen portion weight (in grams) to a ready-to-save [MealIngredient]. */
+    /** Converts the chosen portion weight (in grams) to a ready-to-save [MealIngredient] with unit metadata. */
     fun toIngredient(grams: Double = servingGrams): MealIngredient {
         val safeGrams = grams.takeIf { it.isFinite() && it > 0.0 } ?: servingGrams
         val factor = safeGrams / 100.0
+        val parsed = LocalFoodDatabase.parseServingLabel(servingLabel, servingGrams)
+        val unit = parsed?.unit
+        val gramsPerUnit = parsed?.gramsPerUnit
+        val quantity = if (parsed != null && gramsPerUnit != null && gramsPerUnit > 0.0) {
+            if (abs(safeGrams - servingGrams) < 0.001) parsed.quantity
+            else (safeGrams / gramsPerUnit * 100.0).roundToInt() / 100.0
+        } else null
         return MealIngredient(
             name = name,
             grams = (safeGrams * 10.0).roundToInt() / 10.0,
             calories = (kcalPer100g * factor).roundToInt(),
             protein = ((proteinPer100g * factor) * 10.0).roundToInt() / 10.0,
             carbs = ((carbsPer100g * factor) * 10.0).roundToInt() / 10.0,
-            fat = ((fatPer100g * factor) * 10.0).roundToInt() / 10.0
+            fat = ((fatPer100g * factor) * 10.0).roundToInt() / 10.0,
+            quantity = quantity,
+            unit = unit,
+            gramsPerUnit = gramsPerUnit,
+            servingLabel = if (quantity != null && unit != null) MealIngredient.formatUnitLabel(quantity, unit) else servingLabel
         )
     }
 }
+
+internal data class ParsedServingUnit(
+    val quantity: Double,
+    val unit: String,
+    val gramsPerUnit: Double
+)
 
 /** Local-only usage record that lets FudCast rank frequent foods and remember preferred portions. */
 @Serializable
@@ -84,6 +103,8 @@ object LocalFoodDatabase {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
+
+    private val memoryLock = Any()
 
     @Volatile
     private var cached: List<LocalFoodItem>? = null
@@ -210,7 +231,11 @@ object LocalFoodDatabase {
         return mergeCatalog(bundled, memory.customFoods)
     }
 
-    fun readMemory(context: Context): AdaptiveFoodMemory {
+    fun readMemory(context: Context): AdaptiveFoodMemory = synchronized(memoryLock) {
+        readMemoryLocked(context)
+    }
+
+    private fun readMemoryLocked(context: Context): AdaptiveFoodMemory {
         val raw = runCatching {
             context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_MEMORY, null)
@@ -218,11 +243,25 @@ object LocalFoodDatabase {
         return decodeMemory(raw)
     }
 
-    private fun writeMemory(context: Context, memory: AdaptiveFoodMemory) {
+    private fun writeMemoryLocked(context: Context, memory: AdaptiveFoodMemory) {
         runCatching {
-            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            preserveCorruptMemoryLocked(context, prefs)
+            prefs.edit()
                 .putString(KEY_MEMORY, encodeMemory(memory))
+                .apply()
+        }
+    }
+
+    private fun preserveCorruptMemoryLocked(context: Context, prefs: SharedPreferences) {
+        val raw = prefs.getString(KEY_MEMORY, null) ?: return
+        if (runCatching { json.decodeFromString<AdaptiveFoodMemory>(raw) }.isSuccess) return
+        val archived = CorruptBlobArchive(
+            File(context.applicationContext.filesDir, CorruptBlobArchive.DIRECTORY_NAME)
+        ).preserveText("local_food_memory.json", raw)
+        if (archived == null) {
+            prefs.edit()
+                .putString(CorruptBlobArchive.backupName(KEY_MEMORY), raw)
                 .apply()
         }
     }
@@ -236,20 +275,22 @@ object LocalFoodDatabase {
         nowEpochMs: Long = System.currentTimeMillis()
     ) {
         val bundled = load(context)
-        val updated = recordUsageAndLearn(
-            memory = readMemory(context),
-            bundledItems = bundled,
-            name = ingredient.name,
-            grams = ingredient.grams,
-            calories = ingredient.calories,
-            protein = ingredient.protein,
-            carbs = ingredient.carbs,
-            fat = ingredient.fat,
-            servingLabel = servingLabel,
-            category = category,
-            nowEpochMs = nowEpochMs
-        )
-        writeMemory(context, updated)
+        synchronized(memoryLock) {
+            val updated = recordUsageAndLearn(
+                memory = readMemoryLocked(context),
+                bundledItems = bundled,
+                name = ingredient.name,
+                grams = ingredient.grams,
+                calories = ingredient.calories,
+                protein = ingredient.protein,
+                carbs = ingredient.carbs,
+                fat = ingredient.fat,
+                servingLabel = servingLabel,
+                category = category,
+                nowEpochMs = nowEpochMs
+            )
+            writeMemoryLocked(context, updated)
+        }
     }
 
     /** Learns the logged meal and each of its ingredients so offline DB search adapts to the user. */
@@ -259,41 +300,43 @@ object LocalFoodDatabase {
         nowEpochMs: Long = System.currentTimeMillis()
     ) {
         val bundled = load(context)
-        var memory = readMemory(context)
-        val entryGrams = entry.servingSizeGrams?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
-        if (entryGrams > 0.0 && entry.calories > 0) {
-            memory = recordUsageAndLearn(
-                memory = memory,
-                bundledItems = bundled,
-                name = entry.name,
-                grams = entryGrams,
-                calories = entry.calories,
-                protein = entry.protein,
-                carbs = entry.carbs,
-                fat = entry.fat,
-                servingLabel = entry.selectedServingUnit?.takeIf { it.isNotBlank() } ?: "${entryGrams.roundToInt()}g",
-                category = entry.mealType.name.lowercase(),
-                nowEpochMs = nowEpochMs
-            )
-        }
-        entry.ingredients.forEach { ing ->
-            if (ing.grams > 0.0 && ing.calories >= 0) {
+        synchronized(memoryLock) {
+            var memory = readMemoryLocked(context)
+            val entryGrams = entry.servingSizeGrams?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+            if (entryGrams > 0.0 && entry.calories > 0) {
                 memory = recordUsageAndLearn(
                     memory = memory,
                     bundledItems = bundled,
-                    name = ing.name,
-                    grams = ing.grams,
-                    calories = ing.calories,
-                    protein = ing.protein,
-                    carbs = ing.carbs,
-                    fat = ing.fat,
-                    servingLabel = "${ing.grams.roundToInt()}g",
-                    category = "custom",
+                    name = entry.name,
+                    grams = entryGrams,
+                    calories = entry.calories,
+                    protein = entry.protein,
+                    carbs = entry.carbs,
+                    fat = entry.fat,
+                    servingLabel = entry.selectedServingUnit?.takeIf { it.isNotBlank() } ?: "${entryGrams.roundToInt()}g",
+                    category = entry.mealType.name.lowercase(),
                     nowEpochMs = nowEpochMs
                 )
             }
+            entry.ingredients.forEach { ing ->
+                if (ing.grams > 0.0 && ing.calories >= 0) {
+                    memory = recordUsageAndLearn(
+                        memory = memory,
+                        bundledItems = bundled,
+                        name = ing.name,
+                        grams = ing.grams,
+                        calories = ing.calories,
+                        protein = ing.protein,
+                        carbs = ing.carbs,
+                        fat = ing.fat,
+                        servingLabel = "${ing.grams.roundToInt()}g",
+                        category = "custom",
+                        nowEpochMs = nowEpochMs
+                    )
+                }
+            }
+            writeMemoryLocked(context, memory)
         }
-        writeMemory(context, memory)
     }
 
     /** Explicitly saves a custom food item into local adaptive memory so it appears in future searches. */
@@ -303,21 +346,24 @@ object LocalFoodDatabase {
         nowEpochMs: Long = System.currentTimeMillis()
     ): MealIngredient {
         val ingredient = item.toIngredient()
-        val updated = recordUsageAndLearn(
-            memory = readMemory(context),
-            bundledItems = load(context),
-            name = item.name,
-            grams = item.servingGrams,
-            calories = ingredient.calories,
-            protein = ingredient.protein,
-            carbs = ingredient.carbs,
-            fat = ingredient.fat,
-            fiberPer100g = item.fiberPer100g,
-            servingLabel = item.servingLabel.ifBlank { "${item.servingGrams.roundToInt()}g" },
-            category = item.category.ifBlank { "custom" },
-            nowEpochMs = nowEpochMs
-        )
-        writeMemory(context, updated)
+        val bundled = load(context)
+        synchronized(memoryLock) {
+            val updated = recordUsageAndLearn(
+                memory = readMemoryLocked(context),
+                bundledItems = bundled,
+                name = item.name,
+                grams = item.servingGrams,
+                calories = ingredient.calories,
+                protein = ingredient.protein,
+                carbs = ingredient.carbs,
+                fat = ingredient.fat,
+                fiberPer100g = item.fiberPer100g,
+                servingLabel = item.servingLabel.ifBlank { "${item.servingGrams.roundToInt()}g" },
+                category = item.category.ifBlank { "custom" },
+                nowEpochMs = nowEpochMs
+            )
+            writeMemoryLocked(context, updated)
+        }
         return ingredient
     }
 
@@ -587,6 +633,79 @@ object LocalFoodDatabase {
 
     internal fun normalizeKey(raw: String): String =
         raw.trim().lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+
+    private val servingLabelRegex = Regex("""^(\d+(?:/\d+|\.\d+)?)\s+(.+)$""")
+    private val pureWeightUnitRegex = Regex("""^(?:g|gm|gms|gram|grams|ml|kg|l)\b.*$""", RegexOption.IGNORE_CASE)
+    private val sizePrefixRegex = Regex("""^(?:large|small|medium|xl|mini|regular|thick|thin)\s+""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Parses structured count & unit metadata from a curated serving label
+     * (e.g. "1 egg", "1 large egg", "2 pieces", "3 tbsp", "1/2 cup", "1 half head").
+     * Returns null for pure weight/volume labels like "100g" or "100g gravy".
+     */
+    internal fun parseServingLabel(label: String, totalGrams: Double): ParsedServingUnit? {
+        if (!totalGrams.isFinite() || totalGrams <= 0.0) return null
+        val cleaned = label.trim()
+        if (cleaned.isEmpty()) return null
+        // Reject labels like "100g", "40g bowl", "100ml", "50g gravy"
+        if (Regex("""^\d+(?:\.\d+)?\s*(?:g|gm|gms|gram|grams|ml|kg|l)\b""", RegexOption.IGNORE_CASE).containsMatchIn(cleaned)) {
+            return null
+        }
+        val match = servingLabelRegex.matchEntire(cleaned) ?: return null
+        val qtyToken = match.groupValues[1]
+        val quantity = if ('/' in qtyToken) {
+            val parts = qtyToken.split('/')
+            val num = parts.getOrNull(0)?.toDoubleOrNull() ?: return null
+            val den = parts.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0.0 } ?: return null
+            num / den
+        } else {
+            qtyToken.toDoubleOrNull() ?: return null
+        }
+        if (!quantity.isFinite() || quantity <= 0.0) return null
+
+        var unit = match.groupValues[2].trim()
+        if (unit.isEmpty() || pureWeightUnitRegex.matches(unit)) return null
+        unit = sizePrefixRegex.replace(unit, "").trim()
+        if (unit.isEmpty()) return null
+        // Normalize simple English plurals to singular base unit for consistent scaling labels.
+        unit = when (unit.lowercase()) {
+            "pieces" -> "piece"
+            "half heads" -> "half head"
+            "eggs" -> "egg"
+            "fillets" -> "fillet"
+            "slices" -> "slice"
+            "yolks" -> "yolk"
+            "whites" -> "white"
+            "rotis" -> "roti"
+            "parathas" -> "paratha"
+            "naans" -> "naan"
+            "idlis" -> "idli"
+            "dosas" -> "dosa"
+            "omelettes" -> "omelette"
+            "servings" -> "serving"
+            "wings" -> "wing"
+            "rolls" -> "roll"
+            "buns" -> "bun"
+            "chops" -> "chop"
+            "skewers" -> "skewer"
+            "biscuits" -> "biscuit"
+            "squares" -> "square"
+            "almonds" -> "almond"
+            "cashews" -> "cashew"
+            "halves" -> "half"
+            "dates" -> "date"
+            "nuts" -> "nut"
+            "rings" -> "ring"
+            "ribs" -> "rib"
+            "cups" -> "cup"
+            "bowls" -> "bowl"
+            "plates" -> "plate"
+            else -> unit
+        }
+        val gramsPerUnit = totalGrams / quantity
+        if (!gramsPerUnit.isFinite() || gramsPerUnit <= 0.0) return null
+        return ParsedServingUnit(quantity = quantity, unit = unit, gramsPerUnit = gramsPerUnit)
+    }
 
     private fun tokenize(raw: String): List<String> =
         raw.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }

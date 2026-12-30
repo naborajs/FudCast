@@ -113,8 +113,8 @@ Khaman Dhokla	2 pieces	80	160	5.7	26.0	3.6	2.5	snack
 Sabudana Khichdi	1 katori	160	196	2.4	33.0	6.0	1.8	breakfast
 Chicken Tikka (boneless)	100g	100	152	25.5	2.5	4.4	0.3	protein
 Mutton Curry (home style)	1 katori	180	212	16.5	3.8	14.6	0.6	protein
-Prawns (boiled / steamed)	100g	100	99	24.0	0.2	0.3	0.0	protein
-Salmon (cooked)	100g	100	206	22.1	0.0	12.4	0.0	protein
+Prawns (boiled / steamed)	5 pieces	70	99	24.0	0.2	0.3	0.0	protein
+Salmon (cooked)	1 fillet	100	206	22.1	0.0	12.4	0.0	protein
 Sweet Potato (shakarkandi boiled)	1 medium	130	86	1.6	20.1	0.1	3.0	veg
 Broccoli (steamed)	100g	100	35	2.4	7.2	0.4	3.3	veg
 Spinach / Palak (raw)	100g	100	23	2.9	3.6	0.4	2.2	veg
@@ -195,9 +195,9 @@ Chicken Korma	1 katori	180	186	14.2	6.4	11.6	0.9	protein
 Chicken Kosha (Bengali)	1 katori	180	172	16.4	5.6	9.2	1.0	protein
 Grilled Chicken Thigh (boneless)	100g	100	198	25.0	0.0	10.9	0.0	protein
 Fish Fry (rohu / katla pan-fried)	1 piece	90	212	18.8	5.4	12.8	0.4	protein
-Steamed Rohu Fish (steamed / jhol)	1 piece	100	118	17.4	2.0	4.4	0.3	protein
+Steamed Rohu Fish (steamed / jhol)	1 piece	75	118	17.4	2.0	4.4	0.3	protein
 Macher Jhol (light Bengali fish curry)	1 katori	160	106	13.2	3.4	4.4	0.5	protein
-Catla Fish (cooked)	100g	100	108	18.5	0.0	3.6	0.0	protein
+Catla Fish (cooked)	1 piece	75	108	18.5	0.0	3.6	0.0	protein
 Pomfret Fry (tawa)	1 piece	110	186	20.4	4.2	9.6	0.2	protein
 Hilsa / Ilish Curry (shorshe ilish)	1 katori	140	226	16.8	3.2	16.2	0.6	protein
 Prawn Curry (chingri malai / masala)	1 katori	150	146	14.2	4.8	7.8	0.6	protein
@@ -262,10 +262,10 @@ Hilsa / Ilish Egg (ilish dim fried)	1 piece	45	268	22.4	3.2	18.4	0.0	protein
 Pomfret Fish Piece (steamed / poached)	1 piece	90	124	19.6	0.0	4.8	0.0	protein
 Pomfret Fish Masala Fry (deep-fried)	1 piece	110	238	19.2	6.8	14.8	0.4	protein
 Surmai / Kingfish Steak (grilled / tawa)	1 piece	95	152	22.4	0.5	6.5	0.0	protein
-Surmai / Kingfish Fry (rava coated)	1 piece	100	218	20.6	7.2	11.8	0.4	protein
+Surmai / Kingfish Fry (rava coated)	1 piece	90	218	20.6	7.2	11.8	0.4	protein
 Bangda / Indian Mackerel (grilled)	1 piece	90	164	19.8	0.0	9.2	0.0	protein
 Bangda / Indian Mackerel Fry (masala)	1 piece	95	224	18.8	5.4	14.0	0.3	protein
-Bhetki / Asian Sea Bass Fillet (grilled)	1 piece	100	124	21.8	0.0	3.9	0.0	protein
+Bhetki / Asian Sea Bass Fillet (grilled)	1 piece	95	124	21.8	0.0	3.9	0.0	protein
 Bhetki Fish Fry (crumb-coated)	1 piece	110	246	16.4	15.2	13.4	0.8	snack
 Pabda Fish Piece (cooked, no gravy)	1 piece	65	136	17.8	0.0	7.0	0.0	protein
 Tangra Fish (cooked, no gravy)	2 pieces	65	128	17.2	0.0	6.4	0.0	protein
@@ -279,9 +279,9 @@ Bombay Duck / Bombil Fry	2 pieces	85	228	17.4	9.8	13.2	0.4	protein
 Prawns / Chingri (boiled / grilled, meat only)	6 pieces	75	99	20.9	0.2	1.1	0.0	protein
 Prawns / Chingri Fry (pan-tossed)	6 pieces	80	168	20.2	2.4	8.6	0.2	protein
 Tiger Prawn (golda chingri, cooked meat only)	2 pieces	85	108	21.6	0.4	1.8	0.0	protein
-Crab Meat (steamed, no gravy)	100g	100	97	19.4	0.0	1.5	0.0	protein
-Fish Tikka (tandoori grilled)	4 pieces	100	168	22.0	3.2	7.4	0.4	protein
-Fish Fingers (breaded baked/fried)	4 pieces	100	258	12.8	20.4	13.8	1.1	snack
+Crab Meat (steamed, no gravy)	1 serving	85	97	19.4	0.0	1.5	0.0	protein
+Fish Tikka (tandoori grilled)	4 pieces	90	168	22.0	3.2	7.4	0.4	protein
+Fish Fingers (breaded baked/fried)	4 pieces	90	258	12.8	20.4	13.8	1.1	snack
 Dry Fish / Shutki (cooked)	1 tbsp	25	242	46.5	1.2	5.2	0.0	protein
 Chicken Leg Piece / Drumstick (curry piece, meat only)	1 leg piece	85	172	24.2	0.0	8.2	0.0	protein
 Chicken Leg Piece / Drumstick (boiled / poached)	1 leg piece	85	155	24.8	0.0	5.7	0.0	protein
@@ -334,25 +334,25 @@ Lamb Shank (braised, meat only)	100g	100	222	26.8	0.0	12.4	0.0	protein
 Pork Belly / Pork Piece (cooked)	1 piece	50	290	17.5	0.0	24.0	0.0	protein
 Pork Curry Piece (lean, meat only)	1 piece	45	212	24.4	0.0	12.4	0.0	protein
 Duck Meat (cooked, skinless)	100g	100	201	23.5	0.0	11.2	0.0	protein
-Fish Curry Gravy (mustard / shorshe, no fish)	100g gravy	100	118	2.6	4.2	10.2	1.1	condiment
-Fish Curry Gravy (light Bengali jhol, no fish)	100g gravy	100	64	1.4	4.8	4.4	0.8	condiment
-Fish Curry Gravy (tomato-onion masala, no fish)	100g gravy	100	82	1.6	6.2	5.8	1.2	condiment
-Fish Curry Gravy (Goan / Kerala coconut, no fish)	100g gravy	100	126	1.8	5.6	10.8	1.4	condiment
-Mutton Curry Gravy (home style, no meat)	100g gravy	100	112	2.2	5.4	9.2	1.0	condiment
-Mutton Kosha Gravy (thick spiced, no meat)	50g gravy	50	146	2.8	7.6	11.6	1.4	condiment
-Rogan Josh Gravy (Kashmiri, no meat)	100g gravy	100	124	2.0	5.2	10.6	1.0	condiment
-Nihari Gravy (slow-cooked spiced, no meat)	100g gravy	100	134	3.0	6.0	10.8	0.9	condiment
+Fish Curry Gravy (mustard / shorshe, no fish)	3 tbsp	55	118	2.6	4.2	10.2	1.1	condiment
+Fish Curry Gravy (light Bengali jhol, no fish)	1/2 cup	85	64	1.4	4.8	4.4	0.8	condiment
+Fish Curry Gravy (tomato-onion masala, no fish)	3 tbsp	55	82	1.6	6.2	5.8	1.2	condiment
+Fish Curry Gravy (Goan / Kerala coconut, no fish)	3 tbsp	55	126	1.8	5.6	10.8	1.4	condiment
+Mutton Curry Gravy (home style, no meat)	3 tbsp	60	112	2.2	5.4	9.2	1.0	condiment
+Mutton Kosha Gravy (thick spiced, no meat)	3 tbsp	50	146	2.8	7.6	11.6	1.4	condiment
+Rogan Josh Gravy (Kashmiri, no meat)	3 tbsp	55	124	2.0	5.2	10.6	1.0	condiment
+Nihari Gravy (slow-cooked spiced, no meat)	3 tbsp	60	134	3.0	6.0	10.8	0.9	condiment
 Paya Soup / Broth (no meat)	1 katori	180	58	3.4	1.8	4.2	0.2	condiment
-Chicken Curry Gravy (home style, no meat)	100g gravy	100	96	1.9	5.8	7.2	1.0	condiment
-Butter Chicken / Makhani Gravy (no meat)	100g gravy	100	148	2.6	8.8	11.4	1.2	condiment
-Kadhai Gravy (tomato-capsicum masala, no meat)	100g gravy	100	104	2.0	7.2	7.6	1.4	condiment
-Korma Gravy (cashew-curd, no meat)	100g gravy	100	152	3.2	7.4	12.2	1.0	condiment
-Tikka Masala Gravy (creamy tomato, no meat)	100g gravy	100	138	2.4	9.2	10.2	1.2	condiment
-Saag / Palak Gravy (spinach base, no meat)	100g gravy	100	74	2.8	5.4	4.8	2.0	condiment
-Kolhapuri Gravy (spicy coconut, no meat)	100g gravy	100	132	2.2	6.8	10.6	1.5	condiment
-Vindaloo Gravy (Goan tangy, no meat)	100g gravy	100	98	1.8	6.4	7.2	1.2	condiment
-Malai Kofta Gravy (rich cream-cashew)	100g gravy	100	178	3.0	9.6	14.4	1.0	condiment
-Egg Curry Gravy (tomato-onion, no egg)	100g gravy	100	88	1.5	5.6	6.6	1.0	condiment
+Chicken Curry Gravy (home style, no meat)	3 tbsp	60	96	1.9	5.8	7.2	1.0	condiment
+Butter Chicken / Makhani Gravy (no meat)	3 tbsp	55	148	2.6	8.8	11.4	1.2	condiment
+Kadhai Gravy (tomato-capsicum masala, no meat)	3 tbsp	55	104	2.0	7.2	7.6	1.4	condiment
+Korma Gravy (cashew-curd, no meat)	3 tbsp	55	152	3.2	7.4	12.2	1.0	condiment
+Tikka Masala Gravy (creamy tomato, no meat)	3 tbsp	55	138	2.4	9.2	10.2	1.2	condiment
+Saag / Palak Gravy (spinach base, no meat)	3 tbsp	60	74	2.8	5.4	4.8	2.0	condiment
+Kolhapuri Gravy (spicy coconut, no meat)	3 tbsp	55	132	2.2	6.8	10.6	1.5	condiment
+Vindaloo Gravy (Goan tangy, no meat)	3 tbsp	55	98	1.8	6.4	7.2	1.2	condiment
+Malai Kofta Gravy (rich cream-cashew)	3 tbsp	55	178	3.0	9.6	14.4	1.0	condiment
+Egg Curry Gravy (tomato-onion, no egg)	3 tbsp	55	88	1.5	5.6	6.6	1.0	condiment
 Rasam (South Indian tamarind soup)	1 katori	150	32	0.8	5.2	0.9	0.8	dal
 Kadhi Pakora (yogurt-besan gravy)	1 katori	160	108	3.8	10.2	5.8	1.4	dal
 Dal Fry (restaurant tadka)	1 katori	160	134	6.4	16.8	4.6	3.6	dal
@@ -446,9 +446,9 @@ Chicken Fried Rice	1 plate	250	178	9.4	22.8	5.4	1.2	meal
 Schezwan Fried Rice (veg)	1 plate	220	174	3.4	25.8	6.2	1.8	meal
 Chicken Manchurian Balls (dry, no gravy)	4 pieces	90	224	15.8	13.6	11.8	0.8	protein
 Veg Manchurian Balls (dry, no gravy)	4 pieces	85	206	4.2	22.4	11.0	2.4	snack
-Manchurian Sauce / Gravy (no balls)	100g gravy	100	74	1.4	10.6	2.8	0.8	condiment
+Manchurian Sauce / Gravy (no balls)	3 tbsp	45	74	1.4	10.6	2.8	0.8	condiment
 Chilli Chicken (dry, Indo-Chinese)	6 pieces	150	218	18.2	10.4	11.2	0.8	protein
-Chilli Chicken Gravy (sauce only)	100g gravy	100	78	1.2	11.4	3.0	0.6	condiment
+Chilli Chicken Gravy (sauce only)	3 tbsp	45	78	1.2	11.4	3.0	0.6	condiment
 Kung Pao Chicken	1 plate	220	168	14.8	8.8	8.2	1.4	meal
 Mapo Tofu	1 bowl	200	138	8.8	6.4	8.6	1.6	meal
 Sweet and Sour Chicken (breaded)	1 plate	200	214	11.2	22.8	8.8	1.0	meal
@@ -506,7 +506,7 @@ Tamagoyaki (Japanese rolled omelette)	2 slices	60	158	10.6	6.8	9.8	0.0	breakfast
 Katsudon (rice + katsu + egg)	1 bowl	350	182	9.6	22.8	5.6	0.8	meal
 Gyudon (beef rice bowl)	1 bowl	340	168	8.8	21.4	5.2	0.8	meal
 Oyakodon (chicken & egg rice bowl)	1 bowl	330	146	9.8	19.6	3.0	0.6	meal
-Japanese Curry Sauce (kare roux, no meat)	100g gravy	100	108	1.8	13.2	5.4	1.0	condiment
+Japanese Curry Sauce (kare roux, no meat)	3 tbsp	55	108	1.8	13.2	5.4	1.0	condiment
 Shrimp Tempura	2 pieces	70	258	12.6	20.4	14.0	0.8	snack
 Yakitori Chicken Skewer (tare glaze)	1 skewer	45	178	22.4	5.6	7.2	0.0	protein
 Matcha Latte (with milk, unsweetened)	1 cup	240	52	3.1	4.8	2.2	0.4	drink
@@ -558,3 +558,70 @@ Cottage Cheese (low-fat 2%)	1 cup	150	81	11.1	4.3	2.3	0.0	dairy
 Protein Bar (standard)	1 bar	60	350	33.0	35.0	11.5	8.0	snack
 Chocolate Brownie	1 square	55	405	5.0	50.0	21.5	2.8	sweet
 Glazed Donut	1 donut	60	421	5.6	51.0	22.0	1.2	sweet
+Rohu Fish Fry (tawa/shallow-fried)	1 piece	70	208	18.6	3.8	13.2	0.2	protein
+Rohu Fish Fry (deep-fried crispy)	1 piece	75	256	17.8	6.8	17.6	0.3	protein
+Rohu Peti / Belly Piece (cooked, no gravy)	1 piece	65	184	16.4	0.0	13.0	0.0	protein
+Rohu Head / Muro (fried, edible meat)	1 half head	85	214	15.2	2.6	15.8	0.0	protein
+Rohu Tail / Leja (cooked, no gravy)	1 piece	55	138	18.2	0.2	7.2	0.0	protein
+Katla Kalia (piece with light coat)	1 piece	80	172	15.8	3.2	10.6	0.4	protein
+Doi Maach (fish in yogurt gravy)	1 piece	80	158	15.6	3.4	9.2	0.3	protein
+Macher Bhapa / Steamed Mustard Fish	1 piece	75	164	16.2	2.4	10.0	0.4	protein
+Fish Paturi (banana leaf mustard)	1 piece	80	178	16.8	2.6	11.2	0.5	protein
+Fish Posto (poppy seed coated)	1 piece	75	186	15.6	3.8	12.0	0.8	protein
+Parshe Fish Fry	1 piece	55	218	18.4	3.6	14.4	0.2	protein
+Bata Fish Fry	1 piece	55	210	18.0	3.4	13.8	0.2	protein
+Tel Koi (climbing perch in oil)	1 piece	85	228	16.8	2.2	16.8	0.3	protein
+Rupchanda Fry (Chinese pomfret)	1 piece	110	216	19.4	4.8	13.2	0.3	protein
+Singhi Fish (cooked, no gravy)	1 piece	60	112	19.6	0.0	3.6	0.0	protein
+Magur Fish (cooked, no gravy)	1 piece	65	118	18.8	0.0	4.6	0.0	protein
+Boal Fish (cooked, no gravy)	1 piece	80	148	17.6	0.4	8.4	0.0	protein
+Chital Macher Muitha	2 pieces	75	174	17.8	6.2	8.6	0.4	protein
+Pabda Fish (light curry piece)	1 piece	70	154	16.8	2.2	8.6	0.3	protein
+Pangasius Fillet (grilled/baked)	1 piece	95	102	17.4	0.0	3.4	0.0	protein
+Grilled Tilapia Fillet	1 piece	95	128	26.2	0.0	2.7	0.0	protein
+Baked Cod Fillet	1 piece	100	105	22.8	0.0	0.9	0.0	protein
+Snapper Fillet (grilled)	1 piece	95	128	26.3	0.0	1.7	0.0	protein
+Trout Fillet (grilled/baked)	1 piece	95	168	23.8	0.0	7.2	0.0	protein
+Mahi-Mahi Fillet (grilled)	1 piece	95	109	23.7	0.0	0.9	0.0	protein
+Pan-Seared Salmon	1 piece	100	224	22.0	0.0	14.6	0.0	protein
+Fish Cutlet / Chop (Bengali breaded)	1 piece	60	248	14.2	19.4	12.6	1.4	snack
+Fish Kofta	2 pieces	65	204	16.2	9.8	11.0	0.8	protein
+Grilled Prawns	5 pieces	70	122	22.8	0.4	3.0	0.0	protein
+Prawn Malai Curry (prawns with light coat)	4 pieces	65	168	15.4	4.2	9.8	0.5	protein
+Squid / Calamari Rings (grilled)	1 serving	80	126	18.2	4.4	3.6	0.0	protein
+Squid / Calamari Rings (fried)	1 serving	80	244	14.8	16.4	13.2	0.6	snack
+Crab Curry (pieces with light coat)	2 pieces	95	138	16.4	3.6	6.2	0.4	protein
+Sardine Fry (pan-fried)	2 pieces	65	242	22.4	3.2	15.6	0.2	protein
+Soft-Boiled Egg	1 egg	50	155	12.6	1.1	10.6	0.0	protein
+Poached Egg	1 egg	50	143	12.6	0.7	9.5	0.0	protein
+Sunny-Side Up / Bullseye	1 egg	52	196	12.8	0.8	15.4	0.0	protein
+Small Boiled Egg	1 egg	40	155	12.6	1.1	10.6	0.0	protein
+Large Boiled Egg	1 egg	55	155	12.6	1.1	10.6	0.0	protein
+XL Boiled Egg	1 egg	63	155	12.6	1.1	10.6	0.0	protein
+Boiled Egg Yolk Only	1 yolk	17	322	15.9	3.6	26.5	0.0	protein
+Fried Egg (1 egg, light oil)	1 egg	52	188	12.6	0.8	14.6	0.0	protein
+Fried Egg (1 egg, crispy deep edge)	1 egg	56	238	11.8	0.9	20.8	0.0	protein
+Omelette (1 egg, plain)	1 omelette	55	178	11.6	1.0	14.0	0.0	breakfast
+Masala Omelette (1 egg)	1 omelette	68	172	10.2	3.8	12.8	0.6	breakfast
+Masala Omelette (2 eggs)	1 omelette	135	172	10.2	3.8	12.8	0.6	breakfast
+Egg White Omelette (2 whites)	1 omelette	70	72	10.4	1.0	2.8	0.1	breakfast
+Egg White Omelette (3 whites)	1 omelette	105	66	10.6	1.0	2.2	0.1	breakfast
+Egg Bhurji (1 egg)	1 serving	65	176	11.4	2.6	13.2	0.5	breakfast
+Scrambled Egg (1 egg)	1 serving	55	166	11.1	1.6	12.6	0.0	breakfast
+Dim Bhaja / Bengali Fried Egg	1 egg	56	222	12.0	1.2	18.6	0.1	protein
+Dimer Dalna (egg only, light coat)	1 egg	52	168	12.0	2.0	12.2	0.2	protein
+Dimer Devil / Egg Chop	1 piece	85	238	8.8	20.4	13.4	1.6	snack
+Duck Egg (boiled)	1 egg	70	185	12.8	1.5	13.8	0.0	protein
+Quail Egg (boiled)	3 eggs	27	158	13.1	0.4	11.1	0.0	protein
+Kalia Gravy (onion-ginger-yogurt, gravy only, no fish/egg/meat)	3 tbsp	55	134	2.4	6.8	10.8	1.2	condiment
+Doi Maach Gravy (gravy only, no fish/egg/meat)	3 tbsp	55	112	2.8	5.8	8.6	0.8	condiment
+Posto Gravy (poppy seed, gravy only, no fish/egg/meat)	2 tbsp	45	158	3.6	6.2	13.2	2.4	condiment
+Dalna Gravy (gravy only, no fish/egg/meat)	3 tbsp	60	94	1.8	6.4	6.8	1.2	condiment
+Malai Curry Gravy (coconut, gravy only, no fish/egg/meat)	3 tbsp	55	146	1.8	5.2	13.0	1.0	condiment
+Bhuna Masala Gravy (gravy only, no fish/egg/meat)	2 tbsp	45	148	2.4	7.8	11.8	1.6	condiment
+Rezala Gravy (gravy only, no fish/egg/meat)	3 tbsp	55	162	3.0	6.4	13.8	0.8	condiment
+Do Pyaza Gravy (gravy only, no fish/egg/meat)	3 tbsp	55	116	2.0	7.6	8.6	1.4	condiment
+Mustard Kasundi Coating (gravy only, no fish/egg/meat)	1 tbsp	20	138	3.6	6.8	10.6	2.0	condiment
+Tawa Masala Coating (gravy only, no fish/egg/meat)	1 tbsp	20	142	2.0	7.4	11.6	1.6	condiment
+Bengali Fish Jhol Broth (thin light, gravy only, no fish/egg/meat)	1/2 cup	90	54	1.2	4.2	3.6	0.7	condiment
+Fish Curry Gravy (mustard / shorshe, thick, gravy only, no fish/egg/meat)	3 tbsp	55	124	2.8	4.4	10.6	1.2	condiment
