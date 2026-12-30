@@ -11,6 +11,7 @@ import javax.net.ssl.SSLPeerUnverifiedException
 internal object SecureHttpClient {
     fun builder(): OkHttpClient.Builder = OkHttpClient.Builder()
         .connectionSpecs(listOf(ConnectionSpec.RESTRICTED_TLS, ConnectionSpec.CLEARTEXT))
+        .followSslRedirects(false)
         .addNetworkInterceptor { chain ->
             // A network interceptor runs after platform TLS validation but before request
             // headers/body are sent, including each redirect and pooled connection use.

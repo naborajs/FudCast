@@ -10,5 +10,8 @@
     <exclude domain="sharedpref" path="fudcast_weekly_checkin.xml" />
     <exclude domain="sharedpref" path="fudcast_local_food_memory.xml" />
     <exclude domain="sharedpref" path="fudcast_meal_reminders.xml" />
-    <exclude domain="sharedpref" path="fudai_secure_keys.xml" />
+    <exclude domain="sharedpref" path="fudai_keychain.xml" />
+    <exclude domain="sharedpref" path="fudai_hosted_ai.xml" />
+    <exclude domain="sharedpref" path="food-entry-draft.xml" />
+    <exclude domain="sharedpref" path="fudai_workout_rest.xml" />
 </full-backup-content>

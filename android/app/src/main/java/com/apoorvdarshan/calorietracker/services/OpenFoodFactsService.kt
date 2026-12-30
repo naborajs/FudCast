@@ -22,7 +22,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.Locale
 import kotlin.math.round
 import kotlin.math.roundToInt
@@ -264,7 +266,7 @@ object OpenFoodFactsService {
                 .trim()
             val key = display.lowercase(Locale.US)
             display.takeIf { it.isNotEmpty() && seen.add(key) }
-                ?.replaceFirstChar { first -> first.titlecase() }
+                ?.replaceFirstChar { first -> first.titlecase(Locale.US) }
         }.take(limit)
     }
 
@@ -286,15 +288,32 @@ object OpenFoodFactsService {
             client.newCall(request).await().use { response ->
                 val body = response.body ?: return null
                 val length = body.contentLength()
+                val finalUrl = response.request.url
                 if (!response.isSuccessful ||
+                    !finalUrl.isHttps ||
+                    finalUrl.host != url.host ||
                     body.contentType()?.type != "image" ||
                     length > MAX_PRODUCT_IMAGE_BYTES
                 ) return null
-                body.bytes().takeIf { it.size <= MAX_PRODUCT_IMAGE_BYTES }
+                readBoundedBytes(body.byteStream(), MAX_PRODUCT_IMAGE_BYTES)
             }
         } catch (_: IOException) {
             null
         }
+    }
+
+    private fun readBoundedBytes(input: InputStream, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream(minOf(maxBytes, 32 * 1024))
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
     }
 
     private fun productName(product: JsonObject, barcode: String): String {

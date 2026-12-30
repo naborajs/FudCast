@@ -105,28 +105,33 @@ class FoodImageStore private constructor(
         filename
     }.getOrNull()
 
-    fun load(filename: String): Bitmap? =
-        runCatching { FoodImageDecoder.decode(File(dir, filename)) }.getOrNull()
+    fun load(filename: String): Bitmap? {
+        val file = childFile(dir, filename) ?: return null
+        return runCatching { FoodImageDecoder.decode(file) }.getOrNull()
+    }
 
     /** Bounded decode for full-screen viewer — avoids loading full-resolution on the main thread. */
-    fun loadForViewer(filename: String, maxDimension: Int = VIEWER_MAX_DIMENSION): Bitmap? =
-        runCatching { FoodImageDecoder.decode(File(dir, filename), maxDimension) }.getOrNull()
+    fun loadForViewer(filename: String, maxDimension: Int = VIEWER_MAX_DIMENSION): Bitmap? {
+        val file = childFile(dir, filename) ?: return null
+        return runCatching { FoodImageDecoder.decode(file, maxDimension) }.getOrNull()
+    }
 
     fun loadThumbnail(filename: String, maxDimension: Int = THUMBNAIL_MAX_DIMENSION): Bitmap? {
-        val key = "$filename:$maxDimension"
+        val fullFile = childFile(dir, filename) ?: return null
+        val safeName = fullFile.name
+        val thumbFile = childFile(thumbnailDir, safeName) ?: return null
+        val key = "$safeName:$maxDimension"
         thumbnailCache.get(key)?.takeUnless { it.isRecycled }?.let { return it }
 
-        synchronized(thumbnailLockFor(filename)) {
+        synchronized(thumbnailLockFor(safeName)) {
             thumbnailCache.get(key)?.takeUnless { it.isRecycled }?.let { return it }
 
-            val thumbFile = File(thumbnailDir, filename)
             val bitmap = when {
                 thumbFile.exists() -> runCatching {
                     FoodImageDecoder.decode(thumbFile, maxDimension)
                 }.getOrNull()
                 else -> runCatching {
-                    val fullFile = File(dir, filename)
-                    FoodImageDecoder.decode(fullFile, maxDimension)?.also { writeThumbnail(filename, it) }
+                    FoodImageDecoder.decode(fullFile, maxDimension)?.also { writeThumbnail(safeName, it) }
                 }.getOrNull()
             }
 
@@ -155,9 +160,10 @@ class FoodImageStore private constructor(
 
     /** Writes backup bytes byte-identical — restores are never re-compressed. */
     fun restoreBytes(filename: String, bytes: ByteArray): Boolean = runCatching {
-        synchronized(photoFileLock) { File(dir, filename).writeBytes(bytes) }
+        val target = childFile(dir, filename) ?: return false
+        synchronized(photoFileLock) { target.writeBytes(bytes) }
         runCatching {
-            FoodImageDecoder.decode(bytes, THUMBNAIL_MAX_DIMENSION)?.let { writeThumbnail(filename, it) }
+            FoodImageDecoder.decode(bytes, THUMBNAIL_MAX_DIMENSION)?.let { writeThumbnail(target.name, it) }
         }
         true
     }.getOrDefault(false)
@@ -297,9 +303,11 @@ class FoodImageStore private constructor(
     }
 
     private fun deleteFiles(filename: String) {
-        synchronized(photoFileLock) { runCatching { File(dir, filename).delete() } }
-        runCatching { File(thumbnailDir, filename).delete() }
-        evictThumbnails(filename)
+        val safeFile = childFile(dir, filename) ?: return
+        val safeThumb = childFile(thumbnailDir, safeFile.name)
+        synchronized(photoFileLock) { runCatching { safeFile.delete() } }
+        if (safeThumb != null) runCatching { safeThumb.delete() }
+        evictThumbnails(safeFile.name)
     }
 
     fun clearAll() {

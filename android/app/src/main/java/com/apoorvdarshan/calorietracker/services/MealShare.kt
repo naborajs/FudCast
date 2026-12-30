@@ -22,6 +22,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 import java.io.IOException
 import java.util.Base64
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -32,9 +33,11 @@ import kotlin.math.roundToInt
  */
 object MealShare {
     const val SCHEME = "fudai"
+    const val FUDCAST_SCHEME = "fudcast"
     const val HOST = "add-meal"
     /** Verified App Link host + path — tapping this opens the app directly (no browser). */
     const val WEB_HOST = "www.fud-ai.app"
+    const val FUDCAST_WEB_HOST = "fudcast.naborajs.me"
     const val WEB_PATH = "/add-meal"
     private const val VERSION = 1
     private const val SHARE_USER_AGENT = "FudAI/1.0 (Android; MealShare)"
@@ -195,11 +198,13 @@ object MealShare {
 
     // MARK: Decode
 
-    /** True for both the custom scheme and the https App Link that carry a shared meal. */
+    /** True for both custom schemes and the https App Links that carry a shared meal. */
     fun handles(uri: Uri): Boolean {
-        if (uri.scheme == SCHEME && uri.host == HOST) return true
-        return uri.scheme == "https" &&
-            (uri.host == WEB_HOST || uri.host == "fud-ai.app") &&
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        val host = uri.host?.lowercase(Locale.ROOT)
+        if ((scheme == FUDCAST_SCHEME || scheme == SCHEME) && host == HOST) return true
+        return scheme == "https" &&
+            (host == FUDCAST_WEB_HOST || host == WEB_HOST || host == "fud-ai.app") &&
             uri.path == WEB_PATH
     }
 

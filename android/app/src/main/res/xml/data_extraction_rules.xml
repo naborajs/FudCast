@@ -10,11 +10,17 @@
         <exclude domain="sharedpref" path="fudcast_local_food_memory.xml" />
         <exclude domain="sharedpref" path="fudcast_meal_reminders.xml" />
         <exclude domain="sharedpref" path="fudcast_ai_activity_log.xml" />
-        <exclude domain="sharedpref" path="fudai_secure_keys.xml" />
+        <exclude domain="sharedpref" path="fudai_keychain.xml" />
+        <exclude domain="sharedpref" path="fudai_hosted_ai.xml" />
+        <exclude domain="sharedpref" path="food-entry-draft.xml" />
+        <exclude domain="sharedpref" path="fudai_workout_rest.xml" />
     </cloud-backup>
     <device-transfer>
         <!-- Keystore-encrypted prefs cannot decrypt on a different physical device. -->
-        <exclude domain="sharedpref" path="fudai_secure_keys.xml" />
+        <exclude domain="sharedpref" path="fudai_keychain.xml" />
+        <exclude domain="sharedpref" path="fudai_hosted_ai.xml" />
+        <exclude domain="sharedpref" path="food-entry-draft.xml" />
+        <exclude domain="sharedpref" path="fudai_workout_rest.xml" />
         <exclude domain="sharedpref" path="fudcast_ai_quota.xml" />
         <exclude domain="sharedpref" path="fudcast_telemetry.xml" />
         <exclude domain="sharedpref" path="fudcast_weekly_checkin.xml" />
