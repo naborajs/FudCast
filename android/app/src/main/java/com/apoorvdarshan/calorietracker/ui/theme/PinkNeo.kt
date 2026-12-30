@@ -42,20 +42,24 @@ internal fun pinkNeoPalette(): PinkNeoPalette {
     val dark = scheme.background.luminance() < 0.35f
     val gray = scheme.background == Color(0xFF202124)
     val sana = AppColors.ThemeColor == AppThemeColor.SANA_INK
+    val hasCustomPalette = AppColors.HasPrimaryOverride
     val pink = !sana && scheme.primary == AppThemeColor.FUD_PINK.start
-    val ink = if (dark) FlashInkDark else FlashInkLight
+    val ink = if (hasCustomPalette) scheme.onBackground else if (dark) FlashInkDark else FlashInkLight
     val action = when {
+        sana && hasCustomPalette -> scheme.primary
         sana -> if (dark) Color.White else Color(0xFF1C1C1C)
         pink -> Color(0xFFFF006A)
         else -> scheme.primary
     }
-    val actionInk = contrastingActionInk(action)
+    val actionInk = if (sana && hasCustomPalette) scheme.onPrimary else contrastingActionInk(action)
     val rule = when {
+        hasCustomPalette -> scheme.outline
         sana -> if (dark) AppColors.DividerDark else AppColors.DividerLight
         pink && !gray -> ink
         else -> ink.copy(alpha = if (dark) 0.75f else 0.82f)
     }
     val accent = when {
+        sana && hasCustomPalette -> scheme.primary
         sana -> AppColors.AccentBlue
         pink -> if (dark) Color(0xFFFF4D91) else Color(0xFFC50051)
         else -> action
@@ -70,11 +74,13 @@ internal fun pinkNeoPalette(): PinkNeoPalette {
         onAction = actionInk,
         emptyActionSegment = if (actionInk == Color.White) Color.Black else Color.White,
         wash = when {
+            hasCustomPalette -> scheme.secondaryContainer
             sana -> if (dark && !gray) FlashRailDark else AppColors.SecondaryLight
             pink && dark && !gray -> FlashRailDark
             else -> scheme.surface
         },
         inset = when {
+            hasCustomPalette -> scheme.surfaceVariant
             gray -> Color(0xFF26272B)
             sana -> if (dark) FlashInsetDark else FlashInsetLight
             pink -> if (dark) FlashInsetDark else FlashInsetLight

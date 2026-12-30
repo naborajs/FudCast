@@ -1,6 +1,9 @@
 package com.apoorvdarshan.calorietracker.ui.theme
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.apoorvdarshan.calorietracker.R
@@ -40,21 +43,27 @@ enum class AppThemeColor(
 }
 
 object AppColors {
-    private var activeThemeColor: AppThemeColor = AppThemeColor.SANA_INK
-    private var activeDarkTheme: Boolean = false
-    private var activePrimaryOverride: Color? = null
-    private var activePrimaryEndOverride: Color? = null
+    private var activeThemeColor by mutableStateOf(AppThemeColor.SANA_INK)
+    private var activeDarkTheme by mutableStateOf(false)
+    private var activePrimaryOverride by mutableStateOf<Color?>(null)
+    private var activePrimaryEndOverride by mutableStateOf<Color?>(null)
+    private var activeOnPrimaryOverride by mutableStateOf<Color?>(null)
+    private var activeChartColorsOverride by mutableStateOf<List<Color>?>(null)
 
     fun setThemeColor(
         themeColor: AppThemeColor,
         darkTheme: Boolean = activeDarkTheme,
         primaryOverride: Color? = null,
-        primaryEndOverride: Color? = null
+        primaryEndOverride: Color? = null,
+        onPrimaryOverride: Color? = null,
+        chartColorsOverride: List<Color>? = null
     ) {
         activeThemeColor = themeColor
         activeDarkTheme = darkTheme
         activePrimaryOverride = primaryOverride
         activePrimaryEndOverride = primaryEndOverride
+        activeOnPrimaryOverride = onPrimaryOverride
+        activeChartColorsOverride = chartColorsOverride
     }
 
     val ThemeColor: AppThemeColor
@@ -62,6 +71,22 @@ object AppColors {
 
     val IsDarkTheme: Boolean
         get() = activeDarkTheme
+
+    val OnPrimaryOverride: Color?
+        get() = activeOnPrimaryOverride
+
+    val HasPrimaryOverride: Boolean
+        get() = activePrimaryOverride != null
+
+    val ChartColors: List<Color>
+        get() = activeChartColorsOverride?.takeIf { it.isNotEmpty() }
+            ?: listOf(
+                if (activeDarkTheme) Chart1Dark else Chart1Light,
+                CalorieStart,
+                CalorieEnd,
+                Chart4,
+                Chart5
+            )
 
     val CalorieStart: Color
         get() = when {
@@ -109,7 +134,7 @@ object AppColors {
     val OnLight = Color(0xFF000000)
     val OnDark = Color(0xFFF5F5F4)
 
-    val MutedLight = Color(0xFF090909)
+    val MutedLight = Color(0xFF525252)
     val MutedDark = Color(0xFFB0B0B0)
 
     val DividerLight = Color(0xFFDCDCDB)

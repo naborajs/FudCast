@@ -21,12 +21,14 @@ enum class AppAppearance(val key: String) {
     NATURE("nature"),
     NATURE_DARK("natureDark"),
     SIGNAL("signal"),
-    SIGNAL_DARK("signalDark");
+    SIGNAL_DARK("signalDark"),
+    COBALT("cobalt"),
+    COBALT_DARK("cobaltDark");
 
     fun isDark(systemDark: Boolean): Boolean = when (this) {
         SYSTEM -> systemDark
-        LIGHT, NATURE, SIGNAL -> false
-        DARK, DARK_GRAY, NATURE_DARK, SIGNAL_DARK -> true
+        LIGHT, NATURE, SIGNAL, COBALT -> false
+        DARK, DARK_GRAY, NATURE_DARK, SIGNAL_DARK, COBALT_DARK -> true
     }
 
     fun resolved(systemDark: Boolean): AppAppearance = when (this) {
@@ -186,6 +188,66 @@ internal fun paletteFor(resolved: AppAppearance): AppearancePalette = when (reso
             Color(0xFF1B5162)
         )
     )
+    AppAppearance.COBALT -> AppearancePalette(
+        isDark = false,
+        background = Color(0xFFFFFFFF),
+        surface = Color(0xFFFFFFFF),
+        secondary = Color(0xFFF3F4F6),
+        onSecondary = Color(0xFF4B5563),
+        mutedSurface = Color(0xFFF9FAFB),
+        surfaceHigh = Color(0xFFE5E7EB),
+        surfaceLowest = Color(0xFFFFFFFF),
+        accent = Color(0xFFE0F2FE),
+        onAccent = Color(0xFF1E3A8A),
+        onBackground = Color(0xFF333333),
+        mutedForeground = Color(0xFF6B7280),
+        outline = Color(0xFFE5E7EB),
+        outlineVariant = Color(0xFFE5E7EB),
+        primaryDefault = Color(0xFF3B82F6),
+        onPrimaryDefault = Color(0xFFFFFFFF),
+        primaryGradientEnd = Color(0xFF2563EB),
+        destructive = Color(0xFFEF4444),
+        onDestructive = Color(0xFFFFFFFF),
+        errorContainer = Color(0xFFFEE2E2),
+        overrideAppColorsPrimary = true,
+        charts = listOf(
+            Color(0xFF3B82F6),
+            Color(0xFF2563EB),
+            Color(0xFF1D4ED8),
+            Color(0xFF1E40AF),
+            Color(0xFF1E3A8A)
+        )
+    )
+    AppAppearance.COBALT_DARK -> AppearancePalette(
+        isDark = true,
+        background = Color(0xFF171717),
+        surface = Color(0xFF262626),
+        secondary = Color(0xFF262626),
+        onSecondary = Color(0xFFE5E5E5),
+        mutedSurface = Color(0xFF1F1F1F),
+        surfaceHigh = Color(0xFF404040),
+        surfaceLowest = Color(0xFF171717),
+        accent = Color(0xFF1E3A8A),
+        onAccent = Color(0xFFBFDBFE),
+        onBackground = Color(0xFFE5E5E5),
+        mutedForeground = Color(0xFFA3A3A3),
+        outline = Color(0xFF404040),
+        outlineVariant = Color(0xFF404040),
+        primaryDefault = Color(0xFF3B82F6),
+        onPrimaryDefault = Color(0xFFFFFFFF),
+        primaryGradientEnd = Color(0xFF2563EB),
+        destructive = Color(0xFFEF4444),
+        onDestructive = Color(0xFFFFFFFF),
+        errorContainer = Color(0xFF4A1E1C),
+        overrideAppColorsPrimary = true,
+        charts = listOf(
+            Color(0xFF60A5FA),
+            Color(0xFF3B82F6),
+            Color(0xFF2563EB),
+            Color(0xFF1D4ED8),
+            Color(0xFF1E40AF)
+        )
+    )
     AppAppearance.DARK_GRAY -> AppearancePalette(
         isDark = true,
         background = Color(0xFF202124),
@@ -343,7 +405,9 @@ fun FudAITheme(
         themeColor = themeColor,
         darkTheme = palette.isDark,
         primaryOverride = palette.primaryDefault.takeIf { palette.overrideAppColorsPrimary },
-        primaryEndOverride = palette.primaryGradientEnd.takeIf { palette.overrideAppColorsPrimary }
+        primaryEndOverride = palette.primaryGradientEnd.takeIf { palette.overrideAppColorsPrimary },
+        onPrimaryOverride = palette.onPrimaryDefault.takeIf { palette.overrideAppColorsPrimary },
+        chartColorsOverride = palette.charts.takeIf { it.isNotEmpty() }
     )
     val colorScheme = if (palette.isDark) darkColors(themeColor, palette) else lightColors(themeColor, palette)
     MaterialTheme(
