@@ -8,6 +8,7 @@ import com.apoorvdarshan.calorietracker.models.FoodEntry
 import com.apoorvdarshan.calorietracker.models.FoodSource
 import com.apoorvdarshan.calorietracker.models.MealIngredient
 import com.apoorvdarshan.calorietracker.models.MealType
+import com.apoorvdarshan.calorietracker.models.ServingUnitOption
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -107,6 +108,16 @@ object DiaryImporter {
         val source: String,
         val note: String? = null,
         val ingredients: List<Ingredient>? = null,
+        val selected_serving_unit: String? = null,
+        val selected_serving_quantity: Double? = null,
+        val serving_unit_options: List<ServingUnitOptionDto>? = null,
+    )
+
+    @Serializable
+    private data class ServingUnitOptionDto(
+        val unit: String,
+        val grams_per_unit: Double,
+        val quantity: Double? = null,
     )
 
     @Serializable
@@ -117,6 +128,10 @@ object DiaryImporter {
         val protein_g: Double,
         val carbs_g: Double,
         val fat_g: Double,
+        val quantity: Double? = null,
+        val unit: String? = null,
+        val grams_per_unit: Double? = null,
+        val serving_label: String? = null,
     )
 
     /** JSON has one kind of number, so an edited file may say 500.0 for 500. */
@@ -216,6 +231,17 @@ object DiaryImporter {
                             folate = item.folate_mcg,
                             omega3 = item.omega3_g,
                             servingSizeGrams = item.quantity_g,
+                            servingUnitOptions = item.serving_unit_options.orEmpty()
+                                .map { option ->
+                                    ServingUnitOption(
+                                        unit = option.unit.trim(),
+                                        gramsPerUnit = option.grams_per_unit,
+                                        quantity = option.quantity?.takeIf { it.isFinite() && it > 0.0 },
+                                    )
+                                }
+                                .filter { it.isValid },
+                            selectedServingUnit = item.selected_serving_unit?.trim()?.takeIf { it.isNotEmpty() },
+                            selectedServingQuantity = item.selected_serving_quantity?.takeIf { it.isFinite() && it > 0.0 },
                             customNote = item.note,
                             ingredients = item.ingredients.orEmpty().map { ingredient ->
                                 validate(ingredient, item.name)
@@ -226,6 +252,10 @@ object DiaryImporter {
                                     protein = ingredient.protein_g,
                                     carbs = ingredient.carbs_g,
                                     fat = ingredient.fat_g,
+                                    quantity = ingredient.quantity?.takeIf { it.isFinite() && it > 0.0 },
+                                    unit = ingredient.unit?.trim()?.takeIf { it.isNotEmpty() },
+                                    gramsPerUnit = ingredient.grams_per_unit?.takeIf { it.isFinite() && it > 0.0 },
+                                    servingLabel = ingredient.serving_label?.trim()?.takeIf { it.isNotEmpty() },
                                 )
                             },
                         ))
@@ -244,11 +274,10 @@ object DiaryImporter {
     ): List<FoodEntry> = when (mode) {
         DiaryImportMode.ADD_AS_NEW -> existing + preview.entries.map { it.copy(id = UUID.randomUUID()) }
         DiaryImportMode.REPLACE_DATE_RANGE -> {
-            val outside = existing.filter { entry ->
+            val (outside, inRange) = existing.partition { entry ->
                 val day = entry.timestamp.atZone(zone).toLocalDate()
                 day.isBefore(preview.startDate) || day.isAfter(preview.endDate)
             }
-            val inRange = existing.filterNot { it in outside }
             val byId = inRange.associateBy { it.id }
             val byKey = inRange.groupBy(::matchKey).mapValues { it.value.toMutableList() }.toMutableMap()
             val usedIds = mutableSetOf<UUID>()
@@ -323,6 +352,9 @@ object DiaryImporter {
         folate = imported.folate,
         omega3 = imported.omega3,
         servingSizeGrams = imported.servingSizeGrams,
+        servingUnitOptions = imported.servingUnitOptions,
+        selectedServingUnit = imported.selectedServingUnit,
+        selectedServingQuantity = imported.selectedServingQuantity,
         customNote = imported.customNote,
         ingredients = imported.ingredients,
     )
@@ -334,15 +366,19 @@ object DiaryImporter {
             item.cholesterol_mg, item.caffeine_mg, item.sodium_mg, item.potassium_mg, item.trans_fat_g,
             item.calcium_mg, item.iron_mg, item.magnesium_mg, item.zinc_mg, item.vitamin_a_mcg,
             item.vitamin_c_mg, item.vitamin_d_mcg, item.vitamin_b12_mcg, item.vitamin_e_mg,
-            item.vitamin_k_mcg, item.folate_mcg, item.omega3_g,
-        ) + item.supplemental_nutrients_g.orEmpty().values
+            item.vitamin_k_mcg, item.folate_mcg, item.omega3_g, item.selected_serving_quantity,
+        ) + item.supplemental_nutrients_g.orEmpty().values +
+            item.serving_unit_options.orEmpty().flatMap { listOfNotNull(it.grams_per_unit, it.quantity) }
         if (item.name.isBlank() || item.calories < 0 || values.any { !it.isFinite() || it < 0 }) {
             throw DiaryImportException(R.string.import_error_invalid_entry, item.name.ifBlank { "—" })
         }
     }
 
     private fun validate(ingredient: Ingredient, foodName: String) {
-        val values = listOf(ingredient.quantity_g, ingredient.protein_g, ingredient.carbs_g, ingredient.fat_g)
+        val values = listOfNotNull(
+            ingredient.quantity_g, ingredient.protein_g, ingredient.carbs_g, ingredient.fat_g,
+            ingredient.quantity, ingredient.grams_per_unit,
+        )
         if (ingredient.name.isBlank() || ingredient.calories < 0 || values.any { !it.isFinite() || it < 0 }) {
             throw DiaryImportException(R.string.import_error_invalid_entry, foodName)
         }

@@ -10,6 +10,8 @@ import com.apoorvdarshan.calorietracker.models.FoodSource
 import com.apoorvdarshan.calorietracker.models.MealType
 import com.apoorvdarshan.calorietracker.models.UserProfile
 import com.apoorvdarshan.calorietracker.models.WeightEntry
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.time.DayOfWeek
@@ -145,10 +147,21 @@ object DiaryExporter {
     // --- JSON ---
 
     @Serializable private data class Macro(val calories: Int, val protein_g: Double, val carbs_g: Double, val fat_g: Double)
+    @Serializable private data class ServingUnitOptionDto(
+        val unit: String,
+        val grams_per_unit: Double,
+        val quantity: Double? = null,
+    )
+    @OptIn(ExperimentalSerializationApi::class)
     @Serializable private data class IngredientDto(
         val name: String, val quantity_g: Double, val calories: Int,
         val protein_g: Double, val carbs_g: Double, val fat_g: Double,
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val quantity: Double? = null,
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val unit: String? = null,
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val grams_per_unit: Double? = null,
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val serving_label: String? = null,
     )
+    @OptIn(ExperimentalSerializationApi::class)
     @Serializable private data class ItemDto(
         val entry_id: String, val name: String, val quantity_g: Double? = null, val calories: Int,
         val protein_g: Double, val carbs_g: Double, val fat_g: Double,
@@ -164,6 +177,9 @@ object DiaryExporter {
         val folate_mcg: Double? = null, val omega3_g: Double? = null,
         val time: String, val source: String, val note: String? = null,
         val ingredients: List<IngredientDto> = emptyList(),
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val selected_serving_unit: String? = null,
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val selected_serving_quantity: Double? = null,
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val serving_unit_options: List<ServingUnitOptionDto> = emptyList(),
     )
     @Serializable private data class MealDto(val type: String, val items: List<ItemDto>)
     @Serializable private data class WaterDto(val entry_id: String, val time: String, val milliliters: Int)
@@ -211,8 +227,23 @@ object DiaryExporter {
                                     protein_g = r1(ingredient.protein),
                                     carbs_g = r1(ingredient.carbs),
                                     fat_g = r1(ingredient.fat),
+                                    quantity = ingredient.quantity?.takeIf { it.isFinite() && it > 0.0 },
+                                    unit = ingredient.unit?.takeIf { it.isNotBlank() },
+                                    grams_per_unit = ingredient.gramsPerUnit?.takeIf { it.isFinite() && it > 0.0 },
+                                    serving_label = ingredient.servingLabel?.takeIf { it.isNotBlank() },
                                 )
                             },
+                            selected_serving_unit = e.selectedServingUnit?.takeIf { it.isNotBlank() },
+                            selected_serving_quantity = e.selectedServingQuantity?.takeIf { it.isFinite() && it > 0.0 },
+                            serving_unit_options = e.servingUnitOptions
+                                .filter { it.isValid }
+                                .map { option ->
+                                    ServingUnitOptionDto(
+                                        unit = option.unit,
+                                        grams_per_unit = option.gramsPerUnit,
+                                        quantity = option.quantity?.takeIf { it.isFinite() && it > 0.0 },
+                                    )
+                                },
                         )
                     },
                 )
@@ -356,10 +387,16 @@ object DiaryExporter {
         return sb.toString()
     }
 
-    private fun csvEscape(field: String): String =
-        if (field.contains(',') || field.contains('"') || field.contains('\n')) {
-            "\"" + field.replace("\"", "\"\"") + "\""
-        } else field
+    private fun csvEscape(field: String): String {
+        val safe = if (field.isNotEmpty() && field[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
+            "'$field"
+        } else {
+            field
+        }
+        return if (safe.contains(',') || safe.contains('"') || safe.contains('\n') || safe.contains('\r')) {
+            "\"" + safe.replace("\"", "\"\"") + "\""
+        } else safe
+    }
 
     private fun ingredientsText(entry: FoodEntry): String = entry.ingredients.joinToString("; ") { ingredient ->
         "${ingredient.name} (${r1(ingredient.grams)}g · ${ingredient.calories} kcal · P ${r1(ingredient.protein)}g · C ${r1(ingredient.carbs)}g · F ${r1(ingredient.fat)}g)"
